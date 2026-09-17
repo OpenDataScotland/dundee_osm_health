@@ -24,4 +24,11 @@ query: |
       car_parks.tags @> '{"amenity": "parking"}'::jsonb
       AND car_parks.geom && dundee.geom
       AND ST_Intersects(car_parks.geom, dundee.geom)
+table_fields:
+    - display_name: "Name"
+      tag: "name"
+    - display_name: "Type"
+      tag: "parking"
+    - display_name: "Hours"
+      tag: "opening_hours"
 ---

@@ -25,6 +25,14 @@ url: "" # the base hostname & protocol for your site, e.g. http://example.com
 # Worker API URL - defaults to production, override with JEKYLL_ENV=development
 worker_url: "https://osm-dundee-worker.jackgilmore.workers.dev"
 
+default_table_fields:
+    - display_name: "Name"
+      tag: "name"
+    - display_name: "Address"
+      tag: "addr:*"
+    - display_name: "Hours"
+      tag: "opening_hours"
+
 # Build settings
 theme: null
 

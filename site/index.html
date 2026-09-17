@@ -36,27 +36,8 @@ title: Dundee OSM Data Quality Dashboard
   <div class="table-responsive">
     <table class="table table-hover align-middle">
       <thead class="table-light">
-        <tr>
-          <th>
-            Name
-            <div class="quality-bar">
-              <div id="name-bar" class="quality-fill"><span id="name-quality-count" class="quality-count"></span></div>
-            </div>
-          </th>
-          <th>
-            Address
-            <div class="quality-bar">
-              <div id="addr-bar" class="quality-fill"><span id="addr-quality-count" class="quality-count"></span></div>
-            </div>
-          </th>
-          <th>
-            Hours
-            <div class="quality-bar">
-              <div id="hours-bar" class="quality-fill"><span id="hours-quality-count" class="quality-count"></span></div>
-            </div>
-          </th>
-          <th>Quality</th>
-          <th>Edit</th>
+        <tr id="quality-fields-header">
+          <th>Loading...</th>
         </tr>
       </thead>
       <tbody id="quality-body"></tbody>
@@ -155,6 +136,15 @@ title: Dundee OSM Data Quality Dashboard
     }
   }
 </style>
+
+<script>
+  const defaultTableFields = {{ site.default_table_fields | jsonify }};
+  const reportTableFields = {
+    {% for report in site.reports %}
+      {{ report.name | split: '.' | first | jsonify }}: {{ report.table_fields | default: site.default_table_fields | jsonify }}{% unless forloop.last %},{% endunless %}
+    {% endfor %}
+  };
+</script>
 
 <script>
   // Custom Legend Control
@@ -293,6 +283,36 @@ title: Dundee OSM Data Quality Dashboard
   let currentCategory = "cafes"; // Default to first category
   let currentPickedMarker = null; // Track the currently picked marker
 
+  function getTableFields(category) {
+    return reportTableFields[category] || defaultTableFields;
+  }
+
+  function getFieldId(field) {
+    return field.tag.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+  }
+
+  function hasTableField(field, tags) {
+    if (field.tag === "addr:*") {
+      return !!((tags["addr:street"] || tags["addr:place"]) && tags["addr:postcode"]);
+    }
+    return !!tags[field.tag];
+  }
+
+  function getTableFieldValue(field, tags, addressValue) {
+    if (field.tag === "addr:*") return addressValue;
+    return tags[field.tag] || "";
+  }
+
+  function renderTableHeaders(fields) {
+    const header = document.getElementById("quality-fields-header");
+    header.innerHTML = fields
+      .map((field) => {
+        const id = getFieldId(field);
+        return `<th data-field-id="${id}">${field.display_name}<div class="quality-bar"><div id="${id}-bar" class="quality-fill"><span id="${id}-quality-count" class="quality-count"></span></div></div></th>`;
+      })
+      .join("") + '<th>Quality</th><th>Edit</th>';
+  }
+
   // Function to pick a random place with low quality data
   function pickRandomPlace() {
     // Get markers with missing data (red or orange)
@@ -369,6 +389,9 @@ title: Dundee OSM Data Quality Dashboard
 
   // Function to load data for a specific category
   function loadCategoryData(category) {
+    const tableFields = getTableFields(category);
+    renderTableHeaders(tableFields);
+
     // Clear existing data
     allMarkers.forEach((item) => {
       map.removeLayer(item.marker);
@@ -381,7 +404,7 @@ title: Dundee OSM Data Quality Dashboard
 
     // Show loading state
     const loadingDiv = document.createElement("div");
-    loadingDiv.innerHTML = '<tr><td colspan="5" class="text-center">Loading...</td></tr>';
+    loadingDiv.innerHTML = `<tr><td colspan="${tableFields.length + 2}" class="text-center">Loading...</td></tr>`;
     document.getElementById("quality-body").appendChild(loadingDiv);
 
     fetch(`{{ site.worker_url }}/${category}`)
@@ -394,13 +417,7 @@ title: Dundee OSM Data Quality Dashboard
           const osmType = feature?.properties?.osm_type?.toUpperCase?.();
           return feature?.geometry && ["N", "W", "R"].includes(osmType);
         });
-        let missingName = 0,
-          missingAddr = 0,
-          missingHours = 0,
-          goodQualityCount = 0,
-          nameQualityCount = 0,
-          addrQualityCount = 0,
-          hoursQualityCount = 0;
+        const fieldStats = tableFields.map(() => ({ missing: 0, present: 0 }));
 
         features.forEach((el, idx) => {
           const latLng = getFeatureLatLng(el);
@@ -428,26 +445,22 @@ title: Dundee OSM Data Quality Dashboard
             houseDisplay = housename;
           }
 
-          const hasName = !!tags.name;
-          // Only require addr:street or addr:place, and addr:postcode for address quality
-          const hasAddr = !!((tags["addr:street"] || tags["addr:place"]) && tags["addr:postcode"]);
-          const hasHours = !!tags.opening_hours;
-
-          if (!hasName) missingName++;
-          if (!hasAddr) missingAddr++;
-          if (!hasHours) missingHours++;
-
-          if (hasName) nameQualityCount++;
-          if (hasAddr) addrQualityCount++;
-          if (hasHours) hoursQualityCount++;
+          const fieldPresence = tableFields.map((field, fieldIndex) => {
+            const present = hasTableField(field, tags);
+            if (present) fieldStats[fieldIndex].present++;
+            else fieldStats[fieldIndex].missing++;
+            return present;
+          });
 
           // Choose icon colour
           let icon = iconGreen;
-          const missingCount = [hasName, hasAddr, hasHours].filter((v) => !v).length;
+          const missingCount = fieldPresence.filter((v) => !v).length;
           if (missingCount === 1 || missingCount === 2) icon = iconOrange;
           if (missingCount === 3) icon = iconRed;
 
-          if (missingCount === 0) goodQualityCount++;
+          const hasName = !!tags.name;
+          const hasAddr = hasTableField({ tag: "addr:*" }, tags);
+          const hasHours = !!tags.opening_hours;
 
           const streetOrPlace = tags["addr:street"] || tags["addr:place"] || "";
 
@@ -475,16 +488,19 @@ title: Dundee OSM Data Quality Dashboard
 
           // Add to quality table
           const row = document.createElement("tr");
-          row.innerHTML = `
-      <td data-label="Name" class="${hasName ? "" : "text-danger fw-bold"}">
-        <a href="#" class="btn btn-link p-0 m-0 fw-semibold pan-to-marker" data-marker-idx="${idx}">${hasName ? tags.name : "⚠ Missing"}</a>
-      </td>
-      <td data-label="Address" class="${hasAddr ? "" : "text-danger fw-bold"}">${hasAddr ? `${houseDisplay} ${streetOrPlace}, ${postcode}` : "⚠ Incomplete"}</td>
-      <td data-label="Hours" class="${hasHours ? "" : "text-danger fw-bold"}">${hasHours ? hours : "⚠ Missing"}</td>
+          const fieldCells = tableFields.map((field, fieldIndex) => {
+            const present = fieldPresence[fieldIndex];
+            const value = getTableFieldValue(field, tags, `${houseDisplay} ${streetOrPlace}, ${postcode}`.trim());
+            const cellValue = fieldIndex === 0
+              ? `<a href="#" class="btn btn-link p-0 m-0 fw-semibold pan-to-marker" data-marker-idx="${idx}">${present ? value : "⚠ Missing"}</a>`
+              : (present ? value : "⚠ Missing");
+            return `<td data-label="${field.display_name}" class="${present ? "" : "text-danger fw-bold"}">${cellValue}</td>`;
+          }).join("");
+          row.innerHTML = `${fieldCells}
       <td data-label="Quality">
         <div class="quality-bar">
-          <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === 3 ? "quality-missing" : "quality-partial"}" 
-               style="width: ${100 - (missingCount / 3) * 100}%"></div>
+          <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === tableFields.length ? "quality-missing" : "quality-partial"}" 
+               style="width: ${tableFields.length ? 100 - (missingCount / tableFields.length) * 100 : 0}%"></div>
         </div>
       </td>
       <td data-label="Edit">
@@ -505,35 +521,23 @@ title: Dundee OSM Data Quality Dashboard
 
         const total = features.length;
 
-        // Update quality bars
+        // Update quality bars and per-column quality counts.
         const safeTotal = total || 0;
-        const namePercent = safeTotal ? Math.round(100 * (1 - missingName / safeTotal)) : 0;
-        const addrPercent = safeTotal ? Math.round(100 * (1 - missingAddr / safeTotal)) : 0;
-        const hoursPercent = safeTotal ? Math.round(100 * (1 - missingHours / safeTotal)) : 0;
-
-        const nameBar = document.getElementById("name-bar");
-        const addrBar = document.getElementById("addr-bar");
-        const hoursBar = document.getElementById("hours-bar");
-
-        nameBar.style.width = `${namePercent}%`;
-        addrBar.style.width = `${addrPercent}%`;
-        hoursBar.style.width = `${hoursPercent}%`;
-
-        setQualityClass(nameBar, namePercent);
-        setQualityClass(addrBar, addrPercent);
-        setQualityClass(hoursBar, hoursPercent);
-
-        // Update per-column quality counts (now inside the bars)
-        document.getElementById("name-quality-count").textContent = `${nameQualityCount}/${total}`;
-        document.getElementById("addr-quality-count").textContent = `${addrQualityCount}/${total}`;
-        document.getElementById("hours-quality-count").textContent = `${hoursQualityCount}/${total}`;
+        tableFields.forEach((field, fieldIndex) => {
+          const percent = safeTotal ? Math.round(100 * fieldStats[fieldIndex].present / safeTotal) : 0;
+          const id = getFieldId(field);
+          const bar = document.getElementById(`${id}-bar`);
+          bar.style.width = `${percent}%`;
+          setQualityClass(bar, percent);
+          document.getElementById(`${id}-quality-count`).textContent = `${fieldStats[fieldIndex].present}/${total}`;
+        });
 
         // Reset filter checkbox
         document.getElementById("hideIncomplete").checked = false;
       })
       .catch((err) => {
         console.error("Failed to load or process data", err);
-        document.getElementById("quality-body").innerHTML = '<tr><td colspan="5" class="text-center text-danger">Failed to load data</td></tr>';
+        document.getElementById("quality-body").innerHTML = `<tr><td colspan="${tableFields.length + 2}" class="text-center text-danger">Failed to load data</td></tr>`;
       });
   }
 

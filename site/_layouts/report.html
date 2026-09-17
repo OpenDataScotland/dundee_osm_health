@@ -5,5 +5,6 @@ layout: null
       "id": {{ page.name | split: "." | first | jsonify }},
       "title": {{ page.title | jsonify }},
       "description": {{ page.description | jsonify }},
-      "query": {{ page.query | jsonify }}
+      "query": {{ page.query | jsonify }},
+      "table_fields": {{ page.table_fields | default: site.default_table_fields | jsonify }}
 }

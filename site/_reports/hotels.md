@@ -24,4 +24,11 @@ query: |
       hotels.tags @> '{"tourism": "hotel"}'::jsonb
       AND hotels.geom && dundee.geom
       AND ST_Intersects(hotels.geom, dundee.geom)
+table_fields:
+    - display_name: "Name"
+      tag: "name"
+    - display_name: "Address"
+      tag: "addr:*"
+    - display_name: "Website"
+      tag: "website"
 ---
