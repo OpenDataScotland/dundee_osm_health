@@ -1,4 +1,4 @@
-# Dundee OSM Health
+# Dundee OSM Data Quality Dashboard
 
 A web application that helps identify and improve the quality of OpenStreetMap data in Dundee. The tool visualizes the completeness of place data (cafes, supermarkets, etc.) and provides an interactive way to discover places that need updating.
 
