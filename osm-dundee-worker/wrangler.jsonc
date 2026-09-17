@@ -9,6 +9,16 @@
 	"compatibility_date": "2025-07-26",
 	"observability": {
 		"enabled": true
+	},
+	"vars": {
+		"REPORTS_BASE_URL": "http://localhost:4000/reports/"
+	},
+	"env": {
+		"production":{
+			"vars":{
+				"REPORTS_BASE_URL": "https://osm.dundee.opendata.scot/reports/"
+			}
+		}
 	}
 	/**
 	 * Smart Placement

@@ -29,7 +29,7 @@ export default {
 		}
 
 		const reportName = pathParts[0];
-		const reportUrl = `https://osm.dundee.opendata.scot/reports/${reportName}/`;
+		const reportUrl = `${env.REPORTS_BASE_URL}${reportName}/`;
 
 		// Create cache key from the request URL
 		const cacheKey = new Request(url.toString(), request);
