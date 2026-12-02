@@ -1,0 +1,18 @@
+# Site-wide settings, compiled into the Worker by scripts/build-reports.mjs and served at /api/config.
+
+map:
+  # Initial view
+  center: [56.462, -2.97] # [lat, lon]
+  zoom: 13
+
+  # The area the map is restricted to: [[south, west], [north, east]].
+  # This is the bounding box of the Dundee City council area (OSM relation 1921173).
+  bounds: [[56.4436, -3.0980], [56.5040, -2.8322]]
+
+  # Extra room around the bounds, as a fraction of their size (0.1 = 10% on each side),
+  # so places on the boundary are not pinned to the edge of the screen.
+  bounds_padding: 0.1
+
+  # Optional: the furthest out users can zoom. Leave unset to use the zoom level at
+  # which the padded bounds fit the screen.
+  # min_zoom: 11

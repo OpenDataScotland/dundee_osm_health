@@ -62,7 +62,8 @@ npm test
 | `src/index.js` | Worker handling `/api/*` |
 | `reports/*.yaml` | One file per report |
 | `reports/_defaults.yaml` | Default table fields for reports that do not set their own |
-| `scripts/build-reports.mjs` | Compiles `reports/*.yaml` into `src/reports.generated.json`, which is bundled into the Worker |
+| `config/site.yaml` | Site settings, such as the map's starting view and the area it is restricted to |
+| `scripts/build-reports.mjs` | Compiles `config/site.yaml` and `reports/*.yaml` into `src/reports.generated.json`, which is bundled into the Worker |
 
 ### Frontend
 
@@ -75,6 +76,7 @@ npm test
 
 | Endpoint | Description |
 | --- | --- |
+| `GET /api/config` | Site settings from `config/site.yaml` |
 | `GET /api/reports` | All report definitions |
 | `GET /api/reports/:id` | A single report definition |
 | `GET /api/reports/:id/data` | GeoJSON results of the report's query from the [Postpass](https://github.com/woodpeck/postpass) API |
@@ -151,11 +153,22 @@ table_fields:
     tag: "website"
 ```
 
-### Customizing the Map
+### Customising the Map
 
-- Modify the centre coordinates in `public/assets/js/app.js`
-- Adjust zoom levels and tile layers as needed
-- Customize marker icons and colours
+The map's starting view and the area it is restricted to are set in `config/site.yaml`:
+
+```yaml
+map:
+  center: [56.462, -2.97] # Initial view [lat, lon]
+  zoom: 13
+  bounds: [[56.4436, -3.0980], [56.5040, -2.8322]] # [[south, west], [north, east]]
+  bounds_padding: 0.1 # Extra room around the bounds (0.1 = 10% each side)
+  # min_zoom: 11 # Optional: defaults to the zoom at which the padded bounds fit the screen
+```
+
+Users cannot pan outside the padded bounds or zoom out further than the minimum zoom. The default bounds are those of the Dundee City council area (OSM relation 1921173).
+
+Tile layers and marker icons are set in `public/assets/js/app.js`.
 
 ## Data Sources
 

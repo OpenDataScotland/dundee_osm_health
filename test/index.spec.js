@@ -66,6 +66,22 @@ describe('report API', () => {
 		expect((await SELF.fetch(`${BASE}/api/whatever`)).status).toBe(404);
 	});
 
+	it('serves the site config with map bounds', async () => {
+		const res = await SELF.fetch(`${BASE}/api/config`);
+		expect(res.status).toBe(200);
+
+		const { map } = await res.json();
+		expect(map).toEqual(generated.site.map);
+
+		const [[south, west], [north, east]] = map.bounds;
+		expect(south).toBeLessThan(north);
+		expect(west).toBeLessThan(east);
+		expect(map.center[0]).toBeGreaterThanOrEqual(south);
+		expect(map.center[0]).toBeLessThanOrEqual(north);
+		expect(map.center[1]).toBeGreaterThanOrEqual(west);
+		expect(map.center[1]).toBeLessThanOrEqual(east);
+	});
+
 	it('answers CORS preflight requests', async () => {
 		const res = await SELF.fetch(`${BASE}/api/reports`, { method: 'OPTIONS' });
 		expect(res.status).toBe(204);

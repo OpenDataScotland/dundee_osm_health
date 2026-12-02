@@ -10,10 +10,10 @@
 	"observability": {
 		"enabled": true
 	},
-	// Compile reports/*.yaml into src/reports.generated.json before every dev/deploy build
+	// Compile config/site.yaml and reports/*.yaml into src/reports.generated.json before every dev/deploy build
 	"build": {
 		"command": "node scripts/build-reports.mjs",
-		"watch_dir": "reports"
+		"watch_dir": ["config", "reports"]
 	},
 	"assets": {
 		"directory": "./public",

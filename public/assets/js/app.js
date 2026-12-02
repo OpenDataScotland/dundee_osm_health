@@ -63,7 +63,8 @@ L.control.legend = function (opts) {
   return new L.Control.Legend(opts);
 };
 
-const map = L.map("map").setView([56.462, -2.97], 13);
+// The view, bounds and zoom limits are applied from /api/config on load (see applyMapConfig)
+const map = L.map("map", { maxBoundsViscosity: 1.0 });
 
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   attribution: '&copy; <a href="https://www.openstreetmap.org/">OpenStreetMap</a> contributors',
@@ -397,6 +398,21 @@ function loadCategoryData(category) {
     });
 }
 
+// Restrict the map to the configured area. Unless min_zoom is set, users can zoom out
+// until the whole (padded) area fits the screen, and no further.
+function applyMapConfig(mapConfig) {
+  const bounds = L.latLngBounds(mapConfig.bounds).pad(mapConfig.bounds_padding || 0);
+
+  const updateMinZoom = () => {
+    map.setMinZoom(mapConfig.min_zoom ?? map.getBoundsZoom(bounds));
+  };
+
+  map.setMaxBounds(bounds);
+  updateMinZoom();
+  map.setView(mapConfig.center, mapConfig.zoom);
+  map.on("resize", updateMinZoom);
+}
+
 // Load report definitions, render the category tabs, then load the first report
 function renderCategoryTabs(reports) {
   const tabs = document.getElementById("categoryTabs");
@@ -412,12 +428,17 @@ function renderCategoryTabs(reports) {
   );
 }
 
-fetch("/api/reports")
-  .then((res) => {
-    if (!res.ok) throw new Error(`Reports request failed: ${res.status}`);
+function fetchJson(url) {
+  return fetch(url).then((res) => {
+    if (!res.ok) throw new Error(`Request to ${url} failed: ${res.status}`);
     return res.json();
-  })
-  .then((reports) => {
+  });
+}
+
+Promise.all([fetchJson("/api/config"), fetchJson("/api/reports")])
+  .then(([config, reports]) => {
+    applyMapConfig(config.map);
+
     if (reports.length === 0) throw new Error("No reports defined");
     reports.forEach((report) => {
       reportTableFields[report.id] = report.table_fields;
