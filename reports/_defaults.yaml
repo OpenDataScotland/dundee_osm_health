@@ -1,0 +1,9 @@
+# Applied to any report that does not define its own table_fields.
+# The special tag "addr:*" checks for (addr:street or addr:place) and addr:postcode.
+default_table_fields:
+  - display_name: "Name"
+    tag: "name"
+  - display_name: "Address"
+    tag: "addr:*"
+  - display_name: "Hours"
+    tag: "opening_hours"
