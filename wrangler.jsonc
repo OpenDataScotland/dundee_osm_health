@@ -1,0 +1,29 @@
+/**
+ * Single Worker serving both the static frontend (public/) and the report API (/api/*).
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "dundee-osm-health",
+	"main": "src/index.js",
+	"compatibility_date": "2026-11-29",
+	"observability": {
+		"enabled": true
+	},
+	// Compile reports/*.yaml into src/reports.generated.json before every dev/deploy build
+	"build": {
+		"command": "node scripts/build-reports.mjs",
+		"watch_dir": "reports"
+	},
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": ["/api/*"]
+	},
+	"routes": [
+		{
+			"pattern": "osm.dundee.opendata.scot",
+			"custom_domain": true
+		}
+	]
+}

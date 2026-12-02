@@ -24,82 +24,73 @@ These are currently fixed but will be dynamic per report type
 
 ## Getting Started
 
+The whole app (static frontend and report API) is a single [Cloudflare Worker](https://developers.cloudflare.com/workers/) project.
+
 ### Prerequisites
 
-- Node.js (for the Cloudflare Worker)
-- Ruby and Jekyll (for the static site)
+- Node.js (LTS)
 
 ### Installation
 
-1. **Clone the repository**
+```bash
+git clone https://github.com/opendatascotland/dundee_osm_health.git
+cd dundee_osm_health
+npm install
+```
 
-   ```bash
-   git clone https://github.com/opendatascotland/dundee_osm_health.git
-   cd dundee_osm_health
-   ```
+### Running locally
 
-2. **Set up the Cloudflare Worker**
+```bash
+npm run dev
+```
 
-   ```bash
-   cd osm-dundee-worker
-   npm install
-   ```
+The site and API are both served on `http://localhost:8787`. Changes to files in `reports/` trigger a rebuild automatically.
 
-3. **Run the worker locally**
+### Running the tests
 
-   ```bash
-   npx wrangler dev
-   ```
-
-   The worker will start on `http://localhost:8787`
-
-4. **Set up the static site**
-
-   ```bash
-   cd site
-   bundle install
-   ```
-
-5. **Run the development server**
-
-   For local development (connects to worker at localhost:8787):
-   ```bash
-   bundle exec jekyll serve --config _config.yml,_config_dev.yml
-   ```
-
-   For production testing:
-   ```bash
-   bundle exec jekyll serve
-   ```
-
-The application will be available at `http://localhost:4000`
-
-> **Note**: When running locally, make sure both the Cloudflare Worker (step 3) and Jekyll site (step 5) are running simultaneously. The site uses `_config_dev.yml` to point to the local worker at `http://localhost:8787` instead of the production worker URL.
+```bash
+npm test
+```
 
 ## How It Works
 
-### Frontend (Jekyll Site)
+### Project layout
 
-- Uses Leaflet.js for interactive mapping
+| Path | Purpose |
+| --- | --- |
+| `public/` | Static frontend (HTML, CSS, JS) served by Workers static assets |
+| `src/index.js` | Worker handling `/api/*` |
+| `reports/*.yaml` | One file per report |
+| `reports/_defaults.yaml` | Default table fields for reports that do not set their own |
+| `scripts/build-reports.mjs` | Compiles `reports/*.yaml` into `src/reports.generated.json`, which is bundled into the Worker |
+
+### Frontend
+
+- Uses Leaflet.js for interactive mapping and Bootstrap for layout
+- Loads the list of reports from `/api/reports` to build the category tabs and table columns
 - Custom legend control with toggle functionality
 - Responsive design with mobile-first approach
-- Real-time data filtering and visualization
 
-### Backend (Cloudflare Worker)
+### API
 
-- Fetches data from OpenStreetMap Overpass API
-- Processes and filters place data for Dundee
-- Returns JSON data for frontend consumption
-- Handles different place categories (cafes, supermarkets, etc.)
-- Caches responses for 15 minutes using Cloudflare's edge cache
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/reports` | All report definitions |
+| `GET /api/reports/:id` | A single report definition |
+| `GET /api/reports/:id/data` | GeoJSON results of the report's query from the [Postpass](https://github.com/woodpeck/postpass) API |
+
+- Report data is cached at the edge for 24 hours. Editing a report's query changes its cache key, so new data is fetched after the next deploy
+- The API sends CORS headers, so the data can be reused by other sites and tools
 
 ### Data Quality Assessment
 
-The application evaluates three key data fields at the moment:
+The application evaluates three key data fields by default:
 
 1. **Name**: Presence of a proper business name
-2. **Address**: Complete address (street, house number/unit/housename, postcode)
+2. **Address**: Complete address (street or place, and postcode)
 3. **Opening Hours**: Business operating hours
+
+Reports can override these with their own `table_fields`.
 
 ## Usage
 
@@ -122,39 +113,56 @@ The application evaluates three key data fields at the moment:
 
 ## Configuration
 
-### Adding New Categories
+### Adding New Reports
 
-Create a new report `.md` file in `site/_reports/` with the following schema:
+Create a new `.yaml` file in `reports/`. The filename (without `.yaml`) becomes the report id used in the URL, and reports are shown in alphabetical order of filename.
 
 ```yaml
----
 title: "Cafes" # Your report name - determines the name of the tab in the app
 description: "A list of cafes in Dundee" # A description of what the report pulls
-query: | # An Overpass API query
-  [out:json][timeout:25];
-
-  // Fetch the Dundee area
-  area["name"="Dundee City"]["admin_level"="6"]->.searchArea;
-
-  // Find all cafes within the Dundee area
-  (
-    node["amenity"="cafe"](area.searchArea);
-    way["amenity"="cafe"](area.searchArea);
-    relation["amenity"="cafe"](area.searchArea);
-  );
-
-  out center;
----
+query: | # A Postpass (PostGIS SQL) query
+  WITH dundee AS (
+      SELECT geom
+      FROM postpass_polygon
+      WHERE
+          osm_type = 'R'
+          AND tags @> '{
+              "boundary": "administrative",
+              "admin_level": "6",
+              "name": "Dundee City"
+          }'::jsonb
+  )
+  SELECT
+      cafes.osm_id,
+      cafes.osm_type,
+      cafes.tags,
+      cafes.geom
+  FROM postpass_pointpolygon AS cafes
+  CROSS JOIN dundee
+  WHERE
+      cafes.tags @> '{"amenity": "cafe"}'::jsonb
+      AND cafes.geom && dundee.geom
+      AND ST_Intersects(cafes.geom, dundee.geom)
+# Optional: override the default table columns in reports/_defaults.yaml
+table_fields:
+  - display_name: "Name"
+    tag: "name"
+  - display_name: "Website"
+    tag: "website"
 ```
 
 ### Customizing the Map
 
-- Modify the center coordinates in `site/index.html`
+- Modify the centre coordinates in `public/assets/js/app.js`
 - Adjust zoom levels and tile layers as needed
 - Customize marker icons and colours
 
 ## Data Sources
 
-- **OpenStreetMap**: Primary data source via Overpass API
+- **OpenStreetMap**: Primary data source via the Postpass API
 - **Geographic Scope**: Dundee, Scotland
-- **Update Frequency**: Real-time via API calls to Overpass API
+- **Update Frequency**: Queried from Postpass and cached for up to 24 hours
+
+## Deployment
+
+Pushes to `main` are tested and then deployed to the Open Data Scotland Cloudflare account by GitHub Actions (`.github/workflows/deploy.yml`), using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets. The Worker is attached to `osm.dundee.opendata.scot` as a custom domain (see `routes` in `wrangler.jsonc`).
