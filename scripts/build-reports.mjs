@@ -3,6 +3,7 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { parse } from 'yaml';
+import { composeAreaQuery, validateAreaReport, validateTableFields } from './lib/area-query.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const reportsDir = path.join(root, 'reports');
@@ -66,12 +67,32 @@ for (const file of files) {
 		}
 	}
 
+	const where = `reports/${file}`;
+	const type = config.type ?? 'point';
+	if (!['point', 'area'].includes(type)) {
+		throw new Error(`${where}: "type" must be "point" or "area"`);
+	}
+
+	// Area reports: the query returns areas, and the build adds what is inside and on the outline of each
+	const groups = type === 'area' ? validateAreaReport(config, where) : { contents: [], boundary: [] };
+	if (type === 'point' && (config.contents || config.boundary)) {
+		throw new Error(`${where}: "contents" and "boundary" need "type: area"`);
+	}
+
+	const tableFields = config.table_fields ?? defaultTableFields;
+	validateTableFields(tableFields, groups, where);
+
 	reports.push({
 		id,
 		title: config.title,
 		description: config.description ?? '',
-		query: config.query,
-		table_fields: config.table_fields ?? defaultTableFields,
+		type,
+		query: type === 'area' ? composeAreaQuery(config.query, groups) : config.query,
+		table_fields: tableFields,
+		...(type === 'area' && {
+			contents: groups.contents.map(({ id, label, group_by }) => ({ id, label, group_by: group_by ?? null })),
+			boundary: groups.boundary.map(({ id, label, measure }) => ({ id, label, measure })),
+		}),
 	});
 }
 

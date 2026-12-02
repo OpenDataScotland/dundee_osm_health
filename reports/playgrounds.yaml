@@ -1,0 +1,71 @@
+title: "Playgrounds"
+description: "Playgrounds in Dundee, with the equipment, benches and bins inside them"
+# Each result is an area: the build adds the features inside it ("contents") and on its outline ("boundary")
+type: area
+query: |
+  WITH dundee AS (
+      SELECT geom
+      FROM postpass_polygon
+      WHERE
+          osm_type = 'R'
+          AND tags @> '{
+              "boundary": "administrative",
+              "admin_level": "6",
+              "name": "Dundee City"
+          }'::jsonb
+  )
+  SELECT
+      playgrounds.osm_id,
+      playgrounds.osm_type,
+      playgrounds.tags,
+      playgrounds.geom
+  FROM postpass_pointpolygon AS playgrounds
+  CROSS JOIN dundee
+  WHERE
+      playgrounds.tags @> '{"leisure": "playground"}'::jsonb
+      AND playgrounds.geom && dundee.geom
+      AND ST_Intersects(playgrounds.geom, dundee.geom)
+contents:
+  - id: equipment
+    label: "Equipment"
+    match: { playground: "*" }
+    group_by: playground
+  - id: benches
+    label: "Benches"
+    match: { amenity: bench }
+  - id: bins
+    label: "Bins"
+    match: { amenity: waste_basket }
+boundary:
+  - id: gates
+    label: "Gates"
+    match: { barrier: [gate, kissing_gate, swing_gate, wicket_gate, lift_gate] }
+    measure: count
+  - id: fencing
+    label: "Fencing"
+    match: { barrier: [fence, wall, hedge, railing] }
+    measure: coverage
+table_fields:
+  - display_name: "Surface"
+    tag: "surface"
+  - display_name: "Access"
+    tag: "access"
+  - display_name: "Equipment"
+    contents: "equipment"
+  # Shown in the popup only
+  - display_name: "Benches"
+    contents: "benches"
+    quality: false
+    table: false
+  - display_name: "Bins"
+    contents: "bins"
+    quality: false
+    table: false
+  - display_name: "Gates"
+    boundary: "gates"
+    quality: false
+    table: false
+  - display_name: "Fencing"
+    boundary: "fencing"
+    quality: false
+    table: false

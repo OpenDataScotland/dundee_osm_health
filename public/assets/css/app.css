@@ -104,6 +104,43 @@
   flex-shrink: 0;
 }
 
+/* Area reports: colours for the features inside each area */
+.leaflet-control-legend .legend-groups {
+  border-top: 1px solid #dee2e6;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.leaflet-control-legend .legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+  margin: 0 11px 0 3px;
+  flex-shrink: 0;
+}
+
+.leaflet-control-legend .legend-note {
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
+/* One item per line, e.g. an equipment breakdown */
+.popup-detail,
+.table-detail {
+  list-style: none;
+  padding-left: 0;
+  margin: 0 0 0.25rem;
+  font-size: 0.8rem;
+  color: #6c757d;
+}
+
+.table-detail {
+  margin: 0.15rem 0 0;
+  white-space: nowrap;
+}
+
 .leaflet-control-legend .filter-checkbox {
   margin-top: 8px;
   padding-top: 8px;
@@ -340,6 +377,19 @@
   border: 1px solid #dee2e6;
   border-radius: 0.5rem;
   padding: 1.5rem;
+}
+
+/* Keep the Quality and Edit columns compact so spare width goes to the report's own columns,
+   however few there are (desktop only: the stacked mobile layout sets its own widths) */
+@media (min-width: 601px) {
+  .summary-section .col-quality {
+    width: 160px;
+  }
+
+  .summary-section .col-edit {
+    width: 1%;
+    white-space: nowrap;
+  }
 }
 
 .summary-title {

@@ -1,5 +1,7 @@
 // Report definitions, populated from /api/reports on load
 const reportTableFields = {};
+const reportsById = {};
+let defaultReportId = null; // The first report, shown when the URL has no fragment
 
 // Custom Legend Control
 L.Control.Legend = L.Control.extend({
@@ -26,6 +28,7 @@ L.Control.Legend = L.Control.extend({
           <img src="https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png" class="legend-marker" alt="Missing" />
           <span>Missing</span>
         </div>
+        <div class="legend-groups" id="legendGroups" style="display: none"></div>
         <div class="filter-checkbox">
           <div class="form-check">
             <input class="form-check-input" type="checkbox" id="hideIncomplete" />
@@ -138,6 +141,99 @@ let filteredMarkers = [];
 let currentCategory = null; // Set to the first report once reports have loaded
 let currentPickedItem = null; // Track the currently picked place
 
+// Area reports: features inside each area (and points on its outline) are drawn as small dots
+// from this zoom level, so the citywide view is not cluttered
+const CONTENTS_MIN_ZOOM = 16;
+const GROUP_COLOURS = ["#6f42c1", "#0dcaf0", "#6c757d", "#d63384", "#20c997", "#ffc107"];
+const QUALITY_COLOURS = new Map([
+  [iconGreen, "#28a745"],
+  [iconOrange, "#fd7e14"],
+  [iconRed, "#dc3545"],
+]);
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function humanise(value) {
+  return String(value).replace(/_/g, " ");
+}
+
+// Fields with `quality: false` are shown but do not count towards completeness
+function isQualityField(field) {
+  return field.quality !== false;
+}
+
+// The contents and boundary groups an area report draws on the map, each with its own colour
+function getMapGroups(report) {
+  if (report?.type !== "area") return [];
+  const groups = [
+    ...(report.contents || []).map((group) => ({ ...group, section: "contents" })),
+    ...(report.boundary || []).filter((group) => group.measure === "count").map((group) => ({ ...group, section: "boundary" })),
+  ];
+  return groups.map((group, index) => ({ ...group, colour: GROUP_COLOURS[index % GROUP_COLOURS.length] }));
+}
+
+function updateLegendGroups(report) {
+  const container = document.getElementById("legendGroups");
+  if (!container) return;
+  const groups = getMapGroups(report);
+  container.style.display = groups.length ? "block" : "none";
+  container.innerHTML = groups.length
+    ? groups
+        .map((group) => `<div class="legend-item"><span class="legend-dot" style="background: ${group.colour}"></span><span>${escapeHtml(group.label)}</span></div>`)
+        .join("") + `<div class="legend-note">Zoom in to see these</div>`
+    : "";
+}
+
+// e.g. ["swing ×3", "slide ×2", "roundabout"]
+function summariseBy(items, key) {
+  const counts = new Map();
+  items.forEach((item) => {
+    const value = item.tags?.[key] || "unspecified";
+    counts.set(value, (counts.get(value) || 0) + 1);
+  });
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([value, count]) => (count > 1 ? `${humanise(value)} ×${count}` : humanise(value)));
+}
+
+// Fields with `table: false` appear in the popup only
+function isTableColumn(field) {
+  return field.table !== false;
+}
+
+function renderDetailList(detail, className) {
+  if (!detail.length) return "";
+  return `<ul class="${className}">${detail.map((line) => `<li>${escapeHtml(line)}</li>`).join("")}</ul>`;
+}
+
+/**
+ * Works out a table field for one feature: whether it is present, its plain text value, and
+ * any extra detail lines (such as an equipment breakdown).
+ * Fields are a tag, the features inside an area (`contents`), or features on its outline (`boundary`).
+ */
+function getFieldState(field, { tags, properties, addressValue, report }) {
+  if (field.contents) {
+    const items = properties.contents?.[field.contents] || [];
+    const group = (report?.contents || []).find((g) => g.id === field.contents);
+    const detail = group?.group_by && items.length ? summariseBy(items, group.group_by) : [];
+    return { present: items.length > 0, text: String(items.length), detail };
+  }
+
+  if (field.boundary) {
+    const value = properties.boundary?.[field.boundary];
+    const group = (report?.boundary || []).find((g) => g.id === field.boundary);
+    if (value === null || value === undefined) return { present: false, text: "n/a", detail: [] };
+    if (group?.measure === "coverage") {
+      return { present: value > 0, text: `${Math.round(value * 100)}%`, detail: [] };
+    }
+    return { present: value.length > 0, text: String(value.length), detail: [] };
+  }
+
+  return { present: hasTableField(field, tags), text: getTableFieldValue(field, tags, addressValue), detail: [] };
+}
+
 // Green when nothing is missing, red when every field is missing, orange otherwise
 function getQualityIcon(missingCount, fieldCount) {
   if (missingCount === 0) return iconGreen;
@@ -150,7 +246,8 @@ function getTableFields(category) {
 }
 
 function getFieldId(field) {
-  return field.tag.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+  const key = field.contents ? `contents-${field.contents}` : field.boundary ? `boundary-${field.boundary}` : field.tag;
+  return key.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 }
 
 function hasTableField(field, tags) {
@@ -170,9 +267,9 @@ function renderTableHeaders(fields) {
   header.innerHTML = fields
     .map((field) => {
       const id = getFieldId(field);
-      return `<th data-field-id="${id}">${field.display_name}<div class="quality-bar"><div id="${id}-bar" class="quality-fill"><span id="${id}-quality-count" class="quality-count"></span></div></div></th>`;
+      return `<th data-field-id="${id}">${escapeHtml(field.display_name)}<div class="quality-bar"><div id="${id}-bar" class="quality-fill"><span id="${id}-quality-count" class="quality-count"></span></div></div></th>`;
     })
-    .join("") + '<th>Quality</th><th>Edit</th>';
+    .join("") + '<th class="col-quality">Quality</th><th class="col-edit">Edit</th>';
 }
 
 // Function to pick a random place with low quality data
@@ -217,18 +314,10 @@ function pickRandomPlace() {
   pickedMarker.openPopup();
 
   // Update the pick place info
-  const popupContent = pickedMarker.getPopup().getContent();
-  const tempDiv = document.createElement("div");
-  tempDiv.innerHTML = popupContent;
-
-  const name = tempDiv.querySelector("strong")?.textContent || "Unknown place";
-  const address = tempDiv.querySelector("br")?.nextSibling?.textContent?.trim() || "Address not available";
-
-  // Determine missing issues
   const issues = pickedItem.missingFields;
 
-  document.getElementById("pickedPlaceName").textContent = name;
-  document.getElementById("pickedPlaceAddress").textContent = address;
+  document.getElementById("pickedPlaceName").textContent = pickedItem.name || "Unknown place";
+  document.getElementById("pickedPlaceAddress").textContent = pickedItem.address;
   document.getElementById("pickedPlaceIssues").textContent = `Missing: ${issues.join(", ")}`;
   document.getElementById("pickPlaceInfo").style.display = "block";
 
@@ -247,15 +336,68 @@ function setQualityClass(el, percent) {
   }
 }
 
+// Shows or hides everything drawn for one place (marker, area outline, contents dots), following
+// the "Hide incomplete" filter and the zoom level at which contents appear
+function updateItemLayers(item) {
+  const hideIncomplete = document.getElementById("hideIncomplete")?.checked;
+  const visible = !hideIncomplete || item.missingCount === 0;
+  const layers = [
+    [item.marker, visible],
+    [item.outline, visible],
+    [item.contentsLayer, visible && map.getZoom() >= CONTENTS_MIN_ZOOM],
+  ];
+  layers.forEach(([layer, show]) => {
+    if (!layer) return;
+    if (show && !map.hasLayer(layer)) layer.addTo(map);
+    if (!show && map.hasLayer(layer)) map.removeLayer(layer);
+  });
+}
+
+function removeItemLayers(item) {
+  [item.marker, item.outline, item.contentsLayer].forEach((layer) => layer && map.removeLayer(layer));
+}
+
+// Small dots for the features inside an area and the points on its outline (e.g. gates)
+function buildContentsLayer(properties, groups) {
+  const layer = L.layerGroup();
+  groups.forEach((group) => {
+    const items = group.section === "contents" ? properties.contents?.[group.id] : properties.boundary?.[group.id];
+    (items || []).forEach((child) => {
+      if (typeof child.lat !== "number" || typeof child.lon !== "number") return;
+      const value = group.group_by ? child.tags?.[group.group_by] : null;
+      const childEditUrl = `https://www.openstreetmap.org/edit?editor=id&${getOsmEditType(child.osm_type)}=${child.osm_id}`;
+      L.circleMarker([child.lat, child.lon], {
+        radius: 5,
+        color: "#fff",
+        weight: 1,
+        fillColor: group.colour,
+        fillOpacity: 0.95,
+      })
+        .bindPopup(
+          `<strong>${escapeHtml(group.label)}</strong>${value ? `<br/>${escapeHtml(humanise(value))}` : ""}` +
+            `${child.tags?.name ? `<br/>${escapeHtml(child.tags.name)}` : ""}` +
+            `<br/><a href="${childEditUrl}" target="_blank" class="btn btn-sm btn-primary mt-2">Update this</a>`
+        )
+        .addTo(layer);
+    });
+  });
+  return layer;
+}
+
 // Function to load data for a specific category
 function loadCategoryData(category) {
   const tableFields = getTableFields(category);
-  renderTableHeaders(tableFields);
+  const tableColumns = tableFields.filter(isTableColumn);
+  renderTableHeaders(tableColumns);
+
+  const report = reportsById[category];
+  const isArea = report?.type === "area";
+  const mapGroups = getMapGroups(report);
+  const qualityFieldCount = tableFields.filter(isQualityField).length;
+  updateLegendGroups(report);
 
   // Clear existing data
-  allMarkers.forEach((item) => {
-    map.removeLayer(item.marker);
-  });
+  allMarkers.forEach(removeItemLayers);
   allMarkers = [];
   filteredMarkers = [];
   currentPickedItem = null; // Reset picked place
@@ -264,7 +406,7 @@ function loadCategoryData(category) {
 
   // Show loading state
   const loadingDiv = document.createElement("div");
-  loadingDiv.innerHTML = `<tr><td colspan="${tableFields.length + 2}" class="text-center">Loading...</td></tr>`;
+  loadingDiv.innerHTML = `<tr><td colspan="${tableColumns.length + 2}" class="text-center">Loading...</td></tr>`;
   document.getElementById("quality-body").appendChild(loadingDiv);
 
   fetch(`/api/reports/${encodeURIComponent(category)}/data`)
@@ -282,7 +424,7 @@ function loadCategoryData(category) {
       });
       const fieldStats = tableFields.map(() => ({ missing: 0, present: 0 }));
 
-      features.forEach((el, idx) => {
+      features.forEach((el) => {
         const latLng = getFeatureLatLng(el);
         if (!latLng) return;
         const { lat, lon } = latLng;
@@ -308,59 +450,102 @@ function loadCategoryData(category) {
           houseDisplay = housename;
         }
 
-        const fieldPresence = tableFields.map((field, fieldIndex) => {
-          const present = hasTableField(field, tags);
-          if (present) fieldStats[fieldIndex].present++;
+        const streetOrPlace = tags["addr:street"] || tags["addr:place"] || "";
+        const addressValue = `${houseDisplay} ${streetOrPlace}, ${postcode}`.trim();
+
+        const fieldStates = tableFields.map((field, fieldIndex) => {
+          const state = getFieldState(field, { tags, properties, addressValue, report });
+          if (state.present) fieldStats[fieldIndex].present++;
           else fieldStats[fieldIndex].missing++;
-          return present;
+          return state;
         });
 
-        // Choose icon colour
-        const missingFields = tableFields.filter((field, fieldIndex) => !fieldPresence[fieldIndex]).map((field) => field.display_name);
+        // Choose icon colour from the fields that count towards quality
+        const missingFields = tableFields
+          .filter((field, fieldIndex) => isQualityField(field) && !fieldStates[fieldIndex].present)
+          .map((field) => field.display_name);
         const missingCount = missingFields.length;
-        const icon = getQualityIcon(missingCount, tableFields.length);
-
-        const streetOrPlace = tags["addr:street"] || tags["addr:place"] || "";
+        const icon = getQualityIcon(missingCount, qualityFieldCount);
 
         const osmEditType = getOsmEditType(properties.osm_type);
         const osmId = properties.osm_id || el.id;
         const editUrl = `https://www.openstreetmap.org/edit?editor=id&${osmEditType}=${osmId}`;
-        const popupContent = `
+        const editButton = osmId ? `<a href="${editUrl}" target="_blank" class="btn btn-sm btn-primary mt-2">Update this</a>` : "";
+        // Area reports list each table field; other reports show the address, website and hours
+        const popupContent = isArea
+          ? `
+  <strong>${escapeHtml(name)}</strong><br/>
+  ${tableFields
+    .map((field, fieldIndex) => ({ field, state: fieldStates[fieldIndex] }))
+    .filter(({ field }) => field.tag !== "name")
+    .map(({ field, state }) => {
+      const isCoverage = (report.boundary || []).some((g) => g.id === field.boundary && g.measure === "coverage");
+      const text = state.present || field.contents || field.boundary ? state.text : "–";
+      return `${escapeHtml(field.display_name)}: ${escapeHtml(text)}${isCoverage && state.text !== "n/a" ? " of outline (estimated)" : ""}${state.detail.length ? renderDetailList(state.detail, "popup-detail") : "<br/>"}`;
+    })
+    .join("")}
+  ${editButton}
+  `
+          : `
   <strong>${name}</strong><br/>
   ${houseDisplay} ${streetOrPlace}<br/>
   ${postcode}<br/>
   ${website ? `<a href="${website}" target="_blank">Website</a><br/>` : ""}
   ${hours ? `Opening hours: ${hours}<br/>` : ""}
-  ${osmId ? `<a href="${editUrl}" target="_blank" class="btn btn-sm btn-primary mt-2">Update this</a>` : ""}
+  ${editButton}
   `;
 
         const marker = L.marker([lat, lon], { icon }).bindPopup(popupContent);
+
+        // Area reports also draw the area's outline and the features inside it
+        let outline = null;
+        let contentsLayer = null;
+        if (isArea && el.geometry.type !== "Point") {
+          outline = L.geoJSON(el, {
+            style: { color: QUALITY_COLOURS.get(icon), weight: 2, fillOpacity: 0.12 },
+          }).on("click", () => marker.openPopup());
+          contentsLayer = buildContentsLayer(properties, mapGroups);
+        }
+
+        const markerIndex = allMarkers.length;
         allMarkers.push({
           marker: marker,
+          outline: outline,
+          contentsLayer: contentsLayer,
           icon: icon,
+          name: name,
+          address: isArea ? "" : `${houseDisplay} ${streetOrPlace} ${postcode}`.trim() || "Address not available",
           missingFields: missingFields,
           missingCount: missingCount,
-          tableRowIndex: idx, // Track index for table row
         });
 
         // Add to quality table
         const row = document.createElement("tr");
-        const fieldCells = tableFields.map((field, fieldIndex) => {
-          const present = fieldPresence[fieldIndex];
-          const value = getTableFieldValue(field, tags, `${houseDisplay} ${streetOrPlace}, ${postcode}`.trim());
-          const cellValue = fieldIndex === 0
-            ? `<a href="#" class="btn btn-link p-0 m-0 fw-semibold pan-to-marker" data-marker-idx="${idx}">${present ? value : "⚠ Missing"}</a>`
-            : (present ? value : "⚠ Missing");
-          return `<td data-label="${field.display_name}" class="${present ? "" : "text-danger fw-bold"}">${cellValue}</td>`;
+        const fieldCells = tableFields
+          .map((field, fieldIndex) => ({ field, state: fieldStates[fieldIndex] }))
+          .filter(({ field }) => isTableColumn(field))
+          .map(({ field, state }, columnIndex) => {
+          const { present, text, detail } = state;
+          const quality = isQualityField(field);
+          // Counts and percentages are always shown; a missing tag is a warning only if it counts towards quality
+          let value = present || field.contents || field.boundary ? escapeHtml(text) : quality ? "⚠ Missing" : "–";
+          if (columnIndex === 0) {
+            const label = present ? escapeHtml(text) : quality ? "⚠ Missing" : escapeHtml(name);
+            value = `<a href="#" class="btn btn-link p-0 m-0 fw-semibold pan-to-marker" data-marker-idx="${markerIndex}">${label}</a>`;
+          }
+          // One wrapper, so the count stays above the list in the stacked mobile layout
+          if (detail.length) value = `<div>${value}${renderDetailList(detail, "table-detail")}</div>`;
+          const cellClass = present ? "" : quality ? "text-danger fw-bold" : "text-muted";
+          return `<td data-label="${escapeHtml(field.display_name)}" class="${cellClass}">${value}</td>`;
         }).join("");
         row.innerHTML = `${fieldCells}
-    <td data-label="Quality">
+    <td data-label="Quality" class="col-quality">
       <div class="quality-bar">
-        <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === tableFields.length ? "quality-missing" : "quality-partial"}" 
-             style="width: ${tableFields.length ? 100 - (missingCount / tableFields.length) * 100 : 0}%"></div>
+        <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === qualityFieldCount ? "quality-missing" : "quality-partial"}" 
+             style="width: ${qualityFieldCount ? 100 - (missingCount / qualityFieldCount) * 100 : 0}%"></div>
       </div>
     </td>
-    <td data-label="Edit">
+    <td data-label="Edit" class="col-edit">
       <a href="${editUrl}" target="_blank"
       style="display:inline-block; padding:4px 8px; background-color:#0d6efd; color:#fff; text-decoration:none; border-radius:4px; font-size:0.875rem; font-weight:500;">
       Update this
@@ -370,9 +555,10 @@ function loadCategoryData(category) {
         document.getElementById("quality-body").appendChild(row);
       });
 
-      // Add all markers to map initially
+      // Reset the filter, then add everything to the map
+      document.getElementById("hideIncomplete").checked = false;
       allMarkers.forEach((item) => {
-        item.marker.addTo(map);
+        updateItemLayers(item);
         filteredMarkers.push(item);
       });
 
@@ -381,6 +567,7 @@ function loadCategoryData(category) {
       // Update quality bars and per-column quality counts.
       const safeTotal = total || 0;
       tableFields.forEach((field, fieldIndex) => {
+        if (!isTableColumn(field)) return;
         const percent = safeTotal ? Math.round(100 * fieldStats[fieldIndex].present / safeTotal) : 0;
         const id = getFieldId(field);
         const bar = document.getElementById(`${id}-bar`);
@@ -388,13 +575,10 @@ function loadCategoryData(category) {
         setQualityClass(bar, percent);
         document.getElementById(`${id}-quality-count`).textContent = `${fieldStats[fieldIndex].present}/${total}`;
       });
-
-      // Reset filter checkbox
-      document.getElementById("hideIncomplete").checked = false;
     })
     .catch((err) => {
       console.error("Failed to load or process data", err);
-      document.getElementById("quality-body").innerHTML = `<tr><td colspan="${tableFields.length + 2}" class="text-center text-danger">Failed to load data</td></tr>`;
+      document.getElementById("quality-body").innerHTML = `<tr><td colspan="${tableColumns.length + 2}" class="text-center text-danger">Failed to load data</td></tr>`;
     });
 }
 
@@ -417,15 +601,52 @@ function applyMapConfig(mapConfig) {
 function renderCategoryTabs(reports) {
   const tabs = document.getElementById("categoryTabs");
   tabs.replaceChildren(
-    ...reports.map((report, index) => {
+    ...reports.map((report) => {
       const tab = document.createElement("a");
-      tab.href = "#";
-      tab.className = `category-tab${index === 0 ? " active" : ""}`;
+      // Real links, so a report can be opened in a new tab or have its link copied
+      tab.href = `#${encodeURIComponent(report.id)}`;
+      tab.className = "category-tab";
       tab.dataset.reportId = report.id;
       tab.textContent = report.title;
       return tab;
     })
   );
+}
+
+// The report named in the URL fragment (e.g. #playgrounds), if it exists
+function getReportIdFromHash() {
+  let id = "";
+  try {
+    id = decodeURIComponent(location.hash.slice(1));
+  } catch (e) {
+    return null;
+  }
+  return reportsById[id] ? id : null;
+}
+
+/**
+ * Shows a report: highlights its tab, updates the heading and loads its data.
+ * With updateUrl, also adds it to the browser history as #<report id>, so the URL can be shared
+ * and the back button returns to the previous report.
+ */
+function selectReport(reportId, { updateUrl = false, updateTitle = true } = {}) {
+  const report = reportsById[reportId];
+  if (!report) return;
+
+  document.querySelectorAll(".category-tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.reportId === reportId);
+  });
+
+  if (updateTitle) {
+    document.querySelector(".app-title").textContent = `${report.title} in Dundee`;
+  }
+
+  if (updateUrl && getReportIdFromHash() !== reportId) {
+    history.pushState(null, "", `#${encodeURIComponent(reportId)}`);
+  }
+
+  currentCategory = reportId;
+  loadCategoryData(reportId);
 }
 
 function fetchJson(url) {
@@ -442,10 +663,17 @@ Promise.all([fetchJson("/api/config"), fetchJson("/api/reports")])
     if (reports.length === 0) throw new Error("No reports defined");
     reports.forEach((report) => {
       reportTableFields[report.id] = report.table_fields;
+      reportsById[report.id] = report;
     });
     renderCategoryTabs(reports);
-    currentCategory = reports[0].id;
-    loadCategoryData(currentCategory);
+    defaultReportId = reports[0].id;
+
+    // Open the report in the URL fragment, or the first report. An unknown fragment is dropped.
+    const hashReportId = getReportIdFromHash();
+    if (!hashReportId && location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    selectReport(hashReportId || defaultReportId, { updateTitle: !!hashReportId });
   })
   .catch((err) => {
     console.error("Failed to load reports", err);
@@ -455,44 +683,29 @@ Promise.all([fetchJson("/api/config"), fetchJson("/api/reports")])
 // Handle filter checkbox - use event delegation since the checkbox is created dynamically
 document.addEventListener("change", function (e) {
   if (e.target && e.target.id === "hideIncomplete") {
-    const hideIncomplete = e.target.checked;
-
-    // Remove all markers from map
-    allMarkers.forEach((item) => {
-      map.removeLayer(item.marker);
-    });
-
-    // Add back filtered markers
-    allMarkers.forEach((item) => {
-      if (!hideIncomplete || item.missingCount === 0) {
-        item.marker.addTo(map);
-      }
-    });
+    allMarkers.forEach(updateItemLayers);
   }
 });
+
+// Area contents only appear when zoomed in
+map.on("zoomend", () => allMarkers.forEach(updateItemLayers));
 
 // Handle category tab clicks - use event delegation since the tabs are rendered from the API
 document.getElementById("categoryTabs").addEventListener("click", function (e) {
   const tab = e.target.closest(".category-tab");
   if (!tab) return;
+  // Leave modified clicks (new tab, new window) to the browser
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
 
-  // Remove active class from all tabs
-  document.querySelectorAll(".category-tab").forEach((t) => t.classList.remove("active"));
+  if (tab.dataset.reportId === currentCategory) return;
+  selectReport(tab.dataset.reportId, { updateUrl: true });
+});
 
-  // Add active class to clicked tab
-  tab.classList.add("active");
-
-  // Get the category ID and load data
-  const categoryId = tab.getAttribute("data-report-id");
-  currentCategory = categoryId;
-
-  // Update the title
-  const categoryTitle = tab.textContent;
-  document.querySelector(".app-title").textContent = `${categoryTitle} in Dundee`;
-
-  // Load data for the selected category
-  loadCategoryData(categoryId);
+// Back/forward buttons, or the fragment being edited by hand
+window.addEventListener("hashchange", () => {
+  const reportId = location.hash ? getReportIdFromHash() : defaultReportId;
+  if (reportId && reportId !== currentCategory) selectReport(reportId);
 });
 
 // Handle "Pick a place" button click - use event delegation
