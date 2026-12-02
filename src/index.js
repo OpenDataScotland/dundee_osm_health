@@ -1,4 +1,4 @@
-import { reports } from './reports.generated.json';
+import { reports, site } from './reports.generated.json';
 
 const POSTPASS_URL = 'https://postpass.geofabrik.de/api/interpreter';
 const USER_AGENT = 'OSM Dundee Health (https://osm.dundee.opendata.scot)';
@@ -74,9 +74,12 @@ async function handleApi(request, url, ctx) {
 		return text('Method not allowed', 405);
 	}
 
-	// /api/reports[/:id[/data]]
+	// /api/config, /api/reports[/:id[/data]]
 	const [, resource, id, sub, ...rest] = url.pathname.split('/').filter(Boolean);
 
+	if (resource === 'config' && !id) {
+		return json(site);
+	}
 	if (resource !== 'reports' || rest.length > 0) {
 		return text('Not found', 404);
 	}
