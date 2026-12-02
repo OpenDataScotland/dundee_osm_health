@@ -61,6 +61,7 @@ npm test
 | `public/` | Static frontend (HTML, CSS, JS) served by Workers static assets |
 | `src/index.js` | Worker handling `/api/*` |
 | `reports/*.yaml` | One file per report |
+| `scripts/lib/area-query.mjs` | Builds the SQL for area reports (see [Area reports](#area-reports)) |
 | `reports/_defaults.yaml` | Default table fields for reports that do not set their own |
 | `config/site.yaml` | Site settings, such as the map's starting view and the area it is restricted to |
 | `scripts/build-reports.mjs` | Compiles `config/site.yaml` and `reports/*.yaml` into `src/reports.generated.json`, which is bundled into the Worker |
@@ -152,6 +153,51 @@ table_fields:
   - display_name: "Website"
     tag: "website"
 ```
+
+Table fields can also set:
+
+- `quality: false`: shown, but not counted towards a place's completeness (marker colour, "Pick a place" and the "Missing" list).
+- `table: false`: shown in the map popup only, not as a table column.
+
+### Area reports
+
+Most reports treat each result as a single place. A report with `type: area` treats each result as an area, such as a playground, and also inventories the features **inside** it and **on its outline**. The map then shows each area's outline and, when zoomed in, a dot for each feature inside it.
+
+The `query` is written exactly as for other reports and must return `osm_id`, `osm_type`, `tags` and `geom` for each area. The build step (`scripts/lib/area-query.mjs`) wraps it with the extra lookups, so no further SQL is needed:
+
+```yaml
+type: area
+query: | # returns the areas, e.g. leisure=playground
+  ...
+contents: # features whose centre lies inside each area
+  - id: equipment
+    label: "Equipment"
+    match: { playground: "*" } # tag key -> "*" (any value), a value, or a list of values; several keys must all match
+    group_by: playground # optional: list the distinct values, one per line, e.g. "swing ×3", "slide ×2"
+  - id: benches
+    label: "Benches"
+    match: { amenity: bench }
+boundary: # features on each area's outline (within about 3 m)
+  - id: gates
+    label: "Gates"
+    match: { barrier: [gate, kissing_gate] }
+    measure: count # number of matching points on the outline
+  - id: fencing
+    label: "Fencing"
+    match: { barrier: [fence, wall, hedge] }
+    measure: coverage # share of the outline running alongside matching lines (100% if the area itself is tagged with a match)
+table_fields:
+  - display_name: "Surface"
+    tag: "surface"
+  - display_name: "Equipment"
+    contents: "equipment" # count of a contents group; missing when 0
+  - display_name: "Gates"
+    boundary: "gates" # count or coverage of a boundary group
+    quality: false
+    table: false # popup only
+```
+
+Fencing coverage is an estimate: it measures fences, walls and so on mapped as separate lines along the outline, so an area whose outline is itself the fence but is not tagged as one shows a low figure. See `reports/playgrounds.yaml` for a complete example.
 
 ### Customising the Map
 

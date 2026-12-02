@@ -60,6 +60,23 @@ describe('report API', () => {
 		expect(hotels.table_fields.map((f) => f.tag)).toContain('website');
 	});
 
+	it('exposes area report metadata for playgrounds and keeps other reports as points', async () => {
+		const playgrounds = await (await SELF.fetch(`${BASE}/api/reports/playgrounds`)).json();
+		expect(playgrounds.type).toBe('area');
+		expect(playgrounds.contents.map((g) => g.id)).toEqual(['equipment', 'benches', 'bins']);
+		expect(playgrounds.contents[0].group_by).toBe('playground');
+		expect(playgrounds.boundary).toEqual([
+			{ id: 'gates', label: 'Gates', measure: 'count' },
+			{ id: 'fencing', label: 'Fencing', measure: 'coverage' },
+		]);
+		expect(playgrounds.query).toContain('WITH parents AS (');
+
+		const cafes = await (await SELF.fetch(`${BASE}/api/reports/cafes`)).json();
+		expect(cafes.type).toBe('point');
+		expect(cafes.contents).toBeUndefined();
+		expect(cafes.query).not.toContain('WITH parents AS (');
+	});
+
 	it('returns 404 for an unknown report', async () => {
 		expect((await SELF.fetch(`${BASE}/api/reports/nope`)).status).toBe(404);
 		expect((await SELF.fetch(`${BASE}/api/reports/nope/data`)).status).toBe(404);
