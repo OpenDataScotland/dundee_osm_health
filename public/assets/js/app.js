@@ -1,6 +1,7 @@
 // Report definitions, populated from /api/reports on load
 const reportTableFields = {};
 const reportsById = {};
+let defaultReportId = null; // The first report, shown when the URL has no fragment
 
 // Custom Legend Control
 L.Control.Legend = L.Control.extend({
@@ -600,15 +601,52 @@ function applyMapConfig(mapConfig) {
 function renderCategoryTabs(reports) {
   const tabs = document.getElementById("categoryTabs");
   tabs.replaceChildren(
-    ...reports.map((report, index) => {
+    ...reports.map((report) => {
       const tab = document.createElement("a");
-      tab.href = "#";
-      tab.className = `category-tab${index === 0 ? " active" : ""}`;
+      // Real links, so a report can be opened in a new tab or have its link copied
+      tab.href = `#${encodeURIComponent(report.id)}`;
+      tab.className = "category-tab";
       tab.dataset.reportId = report.id;
       tab.textContent = report.title;
       return tab;
     })
   );
+}
+
+// The report named in the URL fragment (e.g. #playgrounds), if it exists
+function getReportIdFromHash() {
+  let id = "";
+  try {
+    id = decodeURIComponent(location.hash.slice(1));
+  } catch (e) {
+    return null;
+  }
+  return reportsById[id] ? id : null;
+}
+
+/**
+ * Shows a report: highlights its tab, updates the heading and loads its data.
+ * With updateUrl, also adds it to the browser history as #<report id>, so the URL can be shared
+ * and the back button returns to the previous report.
+ */
+function selectReport(reportId, { updateUrl = false, updateTitle = true } = {}) {
+  const report = reportsById[reportId];
+  if (!report) return;
+
+  document.querySelectorAll(".category-tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.reportId === reportId);
+  });
+
+  if (updateTitle) {
+    document.querySelector(".app-title").textContent = `${report.title} in Dundee`;
+  }
+
+  if (updateUrl && getReportIdFromHash() !== reportId) {
+    history.pushState(null, "", `#${encodeURIComponent(reportId)}`);
+  }
+
+  currentCategory = reportId;
+  loadCategoryData(reportId);
 }
 
 function fetchJson(url) {
@@ -628,8 +666,14 @@ Promise.all([fetchJson("/api/config"), fetchJson("/api/reports")])
       reportsById[report.id] = report;
     });
     renderCategoryTabs(reports);
-    currentCategory = reports[0].id;
-    loadCategoryData(currentCategory);
+    defaultReportId = reports[0].id;
+
+    // Open the report in the URL fragment, or the first report. An unknown fragment is dropped.
+    const hashReportId = getReportIdFromHash();
+    if (!hashReportId && location.hash) {
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+    selectReport(hashReportId || defaultReportId, { updateTitle: !!hashReportId });
   })
   .catch((err) => {
     console.error("Failed to load reports", err);
@@ -650,24 +694,18 @@ map.on("zoomend", () => allMarkers.forEach(updateItemLayers));
 document.getElementById("categoryTabs").addEventListener("click", function (e) {
   const tab = e.target.closest(".category-tab");
   if (!tab) return;
+  // Leave modified clicks (new tab, new window) to the browser
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
 
-  // Remove active class from all tabs
-  document.querySelectorAll(".category-tab").forEach((t) => t.classList.remove("active"));
+  if (tab.dataset.reportId === currentCategory) return;
+  selectReport(tab.dataset.reportId, { updateUrl: true });
+});
 
-  // Add active class to clicked tab
-  tab.classList.add("active");
-
-  // Get the category ID and load data
-  const categoryId = tab.getAttribute("data-report-id");
-  currentCategory = categoryId;
-
-  // Update the title
-  const categoryTitle = tab.textContent;
-  document.querySelector(".app-title").textContent = `${categoryTitle} in Dundee`;
-
-  // Load data for the selected category
-  loadCategoryData(categoryId);
+// Back/forward buttons, or the fragment being edited by hand
+window.addEventListener("hashchange", () => {
+  const reportId = location.hash ? getReportIdFromHash() : defaultReportId;
+  if (reportId && reportId !== currentCategory) selectReport(reportId);
 });
 
 // Handle "Pick a place" button click - use event delegation

@@ -103,6 +103,8 @@ Reports can override these with their own `table_fields`.
 2. **View the Map**: See colour-coded markers indicating data quality
 3. **Use the Legend**: Toggle the legend to understand marker colours and filter options
 
+Each report has its own link, using the report's file name as the URL fragment, for example <https://osm.dundee.opendata.scot/#playgrounds>. The fragment updates as you switch reports, so the browser's back and forward buttons move between them.
+
 ### Finding Places to Update
 
 1. **Click "Pick a place to visit and update"**: The button below the map will randomly select a place with missing data
