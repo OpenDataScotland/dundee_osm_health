@@ -193,19 +193,18 @@
   font-weight: 500;
 }
 
-/* Pulsing animation for picked marker */
+/* Pulsing glow for the picked marker.
+   Avoid transform/scale here: Leaflet positions markers with `transform: translate3d(...)`,
+   so animating transform (or scale) moves the icon away from its shadow. */
 @keyframes pulse {
-  0% {
-    transform: scale(1);
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgba(13, 110, 253, 0));
     opacity: 1;
   }
   50% {
-    transform: scale(1.2);
-    opacity: 0.8;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
+    filter: drop-shadow(0 0 8px rgba(13, 110, 253, 0.9));
+    opacity: 0.85;
   }
 }
 

@@ -135,7 +135,14 @@ function getOsmEditType(osmType) {
 let allMarkers = [];
 let filteredMarkers = [];
 let currentCategory = null; // Set to the first report once reports have loaded
-let currentPickedMarker = null; // Track the currently picked marker
+let currentPickedItem = null; // Track the currently picked place
+
+// Green when nothing is missing, red when every field is missing, orange otherwise
+function getQualityIcon(missingCount, fieldCount) {
+  if (missingCount === 0) return iconGreen;
+  if (missingCount >= fieldCount) return iconRed;
+  return iconOrange;
+}
 
 function getTableFields(category) {
   return reportTableFields[category] || [];
@@ -182,8 +189,9 @@ function pickRandomPlace() {
   const pickedItem = lowQualityMarkers[randomIndex];
 
   // Remove previous picked marker highlight
-  if (currentPickedMarker) {
-    currentPickedMarker.setIcon(pickedItem.missingCount === 3 ? iconRed : iconOrange);
+  if (currentPickedItem) {
+    currentPickedItem.marker.setIcon(currentPickedItem.icon);
+    currentPickedItem.marker.getElement()?.classList.remove("pulse-marker");
   }
 
   // Highlight the picked marker with a pulsing effect
@@ -199,7 +207,7 @@ function pickRandomPlace() {
     })
   );
 
-  currentPickedMarker = pickedMarker;
+  currentPickedItem = pickedItem;
 
   // Center map on the picked marker
   map.setView(pickedMarker.getLatLng(), 16);
@@ -216,10 +224,7 @@ function pickRandomPlace() {
   const address = tempDiv.querySelector("br")?.nextSibling?.textContent?.trim() || "Address not available";
 
   // Determine missing issues
-  const issues = [];
-  if (!pickedItem.hasName) issues.push("Name");
-  if (!pickedItem.hasAddr) issues.push("Address");
-  if (!pickedItem.hasHours) issues.push("Opening hours");
+  const issues = pickedItem.missingFields;
 
   document.getElementById("pickedPlaceName").textContent = name;
   document.getElementById("pickedPlaceAddress").textContent = address;
@@ -252,7 +257,7 @@ function loadCategoryData(category) {
   });
   allMarkers = [];
   filteredMarkers = [];
-  currentPickedMarker = null; // Reset picked marker
+  currentPickedItem = null; // Reset picked place
   document.getElementById("quality-body").innerHTML = "";
   document.getElementById("pickPlaceInfo").style.display = "none"; // Hide picked place info
 
@@ -310,14 +315,9 @@ function loadCategoryData(category) {
         });
 
         // Choose icon colour
-        let icon = iconGreen;
-        const missingCount = fieldPresence.filter((v) => !v).length;
-        if (missingCount === 1 || missingCount === 2) icon = iconOrange;
-        if (missingCount === 3) icon = iconRed;
-
-        const hasName = !!tags.name;
-        const hasAddr = hasTableField({ tag: "addr:*" }, tags);
-        const hasHours = !!tags.opening_hours;
+        const missingFields = tableFields.filter((field, fieldIndex) => !fieldPresence[fieldIndex]).map((field) => field.display_name);
+        const missingCount = missingFields.length;
+        const icon = getQualityIcon(missingCount, tableFields.length);
 
         const streetOrPlace = tags["addr:street"] || tags["addr:place"] || "";
 
@@ -336,9 +336,8 @@ function loadCategoryData(category) {
         const marker = L.marker([lat, lon], { icon }).bindPopup(popupContent);
         allMarkers.push({
           marker: marker,
-          hasName: hasName,
-          hasAddr: hasAddr,
-          hasHours: hasHours,
+          icon: icon,
+          missingFields: missingFields,
           missingCount: missingCount,
           tableRowIndex: idx, // Track index for table row
         });
