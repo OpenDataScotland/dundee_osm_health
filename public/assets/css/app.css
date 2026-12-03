@@ -634,3 +634,46 @@
     align-items: center;
   }
 }
+
+/* Star quality pins (divIcon): drop Leaflet's default white box around div icons */
+.leaflet-div-icon.quality-pin {
+  background: none;
+  border: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+.quality-pin svg,
+.legend-marker svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.leaflet-control-legend .legend-marker {
+  display: inline-block;
+}
+
+.leaflet-control-legend .legend-subtitle {
+  font-size: 12px;
+  font-weight: 600;
+  color: #333;
+  margin-bottom: 6px;
+}
+
+/* Quality column: the bar plus a "2/3" count, so the level does not depend on the bar's colour */
+.quality-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.quality-row .quality-bar {
+  flex: 1 1 auto;
+}
+
+.quality-fraction {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: #495057;
+  white-space: nowrap;
+}

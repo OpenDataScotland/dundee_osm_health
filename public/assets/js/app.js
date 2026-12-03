@@ -3,6 +3,26 @@ const reportTableFields = {};
 const reportsById = {};
 let defaultReportId = null; // The first report, shown when the URL has no fragment
 
+// Quality pins: a dark pin with three stars in its head, one filled per completeness level, so the
+// level reads from the number of filled stars rather than from colour
+const PIN_PATH = "M12.5 0C5.6 0 0 5.6 0 12.5c0 9.4 12.5 28.5 12.5 28.5S25 21.9 25 12.5C25 5.6 19.4 0 12.5 0z";
+const STAR_PATH = "M10 1l2.6 5.6 6.1.7-4.5 4.2 1.2 6L10 14.6 4.6 17.5l1.2-6L1.3 7.3l6.1-.7z";
+// Top centre, bottom left, bottom right
+const STAR_POSITIONS = [
+  [8.3, 2.4],
+  [3.3, 11.2],
+  [13.3, 11.2],
+];
+const QUALITY_LABELS = ["None", "Under half", "Half or more", "All fields"];
+
+function starPinSvg(stars, { picked = false } = {}) {
+  const starsSvg = STAR_POSITIONS.map(([x, y], index) => {
+    const filled = index < stars;
+    return `<path transform="translate(${x} ${y}) scale(0.42)" d="${STAR_PATH}" fill="${filled ? "#ffc233" : "none"}" stroke="${filled ? "#7a5200" : "#fff"}" stroke-width="1.3" stroke-linejoin="round"/>`;
+  }).join("");
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="25" height="41" viewBox="-0.5 -0.5 26 42" aria-hidden="true" focusable="false"><path d="${PIN_PATH}" fill="${picked ? "#0d6efd" : "#3b4a5a"}" stroke="rgba(0,0,0,.4)" stroke-width="1"/>${starsSvg}</svg>`;
+}
+
 // Custom Legend Control
 L.Control.Legend = L.Control.extend({
   onAdd: function (map) {
@@ -16,18 +36,16 @@ L.Control.Legend = L.Control.extend({
         </button>
       </div>
       <div class="legend-content">
+        <div class="legend-subtitle">Data completeness</div>
+        ${[3, 2, 1, 0]
+          .map(
+            (stars) => `
         <div class="legend-item">
-          <img src="https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png" class="legend-marker" alt="Complete" />
-          <span>Complete</span>
-        </div>
-        <div class="legend-item">
-          <img src="https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-orange.png" class="legend-marker" alt="Partial" />
-          <span>Partial</span>
-        </div>
-        <div class="legend-item">
-          <img src="https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png" class="legend-marker" alt="Missing" />
-          <span>Missing</span>
-        </div>
+          <span class="legend-marker">${starPinSvg(stars)}</span>
+          <span>${QUALITY_LABELS[stars]}</span>
+        </div>`
+          )
+          .join("")}
         <div class="legend-groups" id="legendGroups" style="display: none"></div>
         <div class="filter-checkbox">
           <div class="form-check">
@@ -76,33 +94,21 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
 // Add the custom legend control to the map
 L.control.legend({ position: "topright" }).addTo(map);
 
-// Define colour-coded icons
-const iconRed = L.icon({
-  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-red.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+// One icon per star count (0 to 3), plus the highlighted variants used by "Pick a place"
+function makeQualityIcon(stars, picked) {
+  return L.divIcon({
+    html: starPinSvg(stars, { picked }),
+    className: "quality-pin",
+    iconSize: [25, 41],
+    iconAnchor: [12, 41],
+    popupAnchor: [1, -34],
+  });
+}
+const QUALITY_ICONS = [0, 1, 2, 3].map((stars) => makeQualityIcon(stars, false));
+const PICKED_QUALITY_ICONS = [0, 1, 2, 3].map((stars) => makeQualityIcon(stars, true));
 
-const iconOrange = L.icon({
-  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-orange.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
-
-const iconGreen = L.icon({
-  iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-green.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
+// Area outlines repeat the star level as a line pattern, so they do not rely on colour either
+const QUALITY_OUTLINE_DASHES = ["1 5", "4 4", "8 4", null];
 
 const OSM_TYPE_MAP = { N: "node", W: "way", R: "relation" };
 
@@ -145,11 +151,6 @@ let currentPickedItem = null; // Track the currently picked place
 // from this zoom level, so the citywide view is not cluttered
 const CONTENTS_MIN_ZOOM = 16;
 const GROUP_COLOURS = ["#6f42c1", "#0dcaf0", "#6c757d", "#d63384", "#20c997", "#ffc107"];
-const QUALITY_COLOURS = new Map([
-  [iconGreen, "#28a745"],
-  [iconOrange, "#fd7e14"],
-  [iconRed, "#dc3545"],
-]);
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -234,11 +235,12 @@ function getFieldState(field, { tags, properties, addressValue, report }) {
   return { present: hasTableField(field, tags), text: getTableFieldValue(field, tags, addressValue), detail: [] };
 }
 
-// Green when nothing is missing, red when every field is missing, orange otherwise
-function getQualityIcon(missingCount, fieldCount) {
-  if (missingCount === 0) return iconGreen;
-  if (missingCount >= fieldCount) return iconRed;
-  return iconOrange;
+// 3 stars when nothing is missing, 0 when every field is missing, otherwise 2 if at least half the
+// fields are present and 1 if fewer
+function getStarCount(missingCount, fieldCount) {
+  if (missingCount === 0) return 3;
+  if (missingCount >= fieldCount) return 0;
+  return (fieldCount - missingCount) / fieldCount >= 0.5 ? 2 : 1;
 }
 
 function getTableFields(category) {
@@ -294,16 +296,7 @@ function pickRandomPlace() {
 
   // Highlight the picked marker with a pulsing effect
   const pickedMarker = pickedItem.marker;
-  pickedMarker.setIcon(
-    L.icon({
-      iconUrl: "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-blue.png",
-      shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-      iconSize: [25, 41],
-      iconAnchor: [12, 41],
-      popupAnchor: [1, -34],
-      shadowSize: [41, 41],
-    })
-  );
+  pickedMarker.setIcon(PICKED_QUALITY_ICONS[pickedItem.stars]);
 
   currentPickedItem = pickedItem;
 
@@ -460,12 +453,15 @@ function loadCategoryData(category) {
           return state;
         });
 
-        // Choose icon colour from the fields that count towards quality
+        // Choose the star count from the fields that count towards quality
         const missingFields = tableFields
           .filter((field, fieldIndex) => isQualityField(field) && !fieldStates[fieldIndex].present)
           .map((field) => field.display_name);
         const missingCount = missingFields.length;
-        const icon = getQualityIcon(missingCount, qualityFieldCount);
+        const stars = getStarCount(missingCount, qualityFieldCount);
+        const icon = QUALITY_ICONS[stars];
+        const completeCount = qualityFieldCount - missingCount;
+        const qualityText = `${completeCount} of ${qualityFieldCount} fields complete`;
 
         const osmEditType = getOsmEditType(properties.osm_type);
         const osmId = properties.osm_id || el.id;
@@ -495,14 +491,18 @@ function loadCategoryData(category) {
   ${editButton}
   `;
 
-        const marker = L.marker([lat, lon], { icon }).bindPopup(popupContent);
+        // The title gives the pin an accessible name; aria-label is set again on add because Leaflet
+        // only applies `alt` to image icons
+        const markerLabel = `${name || "Unnamed place"}: ${qualityText}`;
+        const marker = L.marker([lat, lon], { icon, title: markerLabel, alt: markerLabel }).bindPopup(popupContent);
+        marker.on("add", () => marker.getElement()?.setAttribute("aria-label", markerLabel));
 
         // Area reports also draw the area's outline and the features inside it
         let outline = null;
         let contentsLayer = null;
         if (isArea && el.geometry.type !== "Point") {
           outline = L.geoJSON(el, {
-            style: { color: QUALITY_COLOURS.get(icon), weight: 2, fillOpacity: 0.12 },
+            style: { color: "#2f3e4e", weight: 2, fillOpacity: 0.12, dashArray: QUALITY_OUTLINE_DASHES[stars] },
           }).on("click", () => marker.openPopup());
           contentsLayer = buildContentsLayer(properties, mapGroups);
         }
@@ -513,6 +513,7 @@ function loadCategoryData(category) {
           outline: outline,
           contentsLayer: contentsLayer,
           icon: icon,
+          stars: stars,
           name: name,
           address: isArea ? "" : `${houseDisplay} ${streetOrPlace} ${postcode}`.trim() || "Address not available",
           missingFields: missingFields,
@@ -540,9 +541,12 @@ function loadCategoryData(category) {
         }).join("");
         row.innerHTML = `${fieldCells}
     <td data-label="Quality" class="col-quality">
-      <div class="quality-bar">
-        <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === qualityFieldCount ? "quality-missing" : "quality-partial"}" 
-             style="width: ${qualityFieldCount ? 100 - (missingCount / qualityFieldCount) * 100 : 0}%"></div>
+      <div class="quality-row">
+        <div class="quality-bar" role="img" aria-label="${qualityText}">
+          <div class="quality-fill ${missingCount === 0 ? "quality-complete" : missingCount === qualityFieldCount ? "quality-missing" : "quality-partial"}"
+               style="width: ${qualityFieldCount ? 100 - (missingCount / qualityFieldCount) * 100 : 0}%"></div>
+        </div>
+        <span class="quality-fraction" aria-hidden="true">${completeCount}/${qualityFieldCount}</span>
       </div>
     </td>
     <td data-label="Edit" class="col-edit">
