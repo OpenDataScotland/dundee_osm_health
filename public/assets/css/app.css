@@ -435,6 +435,11 @@
     font-size: 1.5rem;
   }
 
+  .app-logo {
+    width: 32px;
+    height: 32px;
+  }
+
   .category-tabs {
     justify-content: center;
   }

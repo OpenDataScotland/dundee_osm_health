@@ -1,0 +1,12 @@
+{
+  "name": "Dundee OSM Data Quality Dashboard",
+  "short_name": "Dundee OSM",
+  "start_url": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" }
+  ]
+}
