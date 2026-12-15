@@ -141,6 +141,69 @@ function getOsmEditType(osmType) {
   return OSM_TYPE_MAP[upperType] || osmType.toLowerCase();
 }
 
+// iD opens on openstreetmap.org. JOSM is driven through its Remote Control, which listens on the
+// user's own machine: https://josm.openstreetmap.de/wiki/Help/RemoteControlCommands
+const JOSM_REMOTE_CONTROL_URL = "http://127.0.0.1:8111";
+// Points are loaded with this much (in metres) around them, so their surroundings can be edited too
+const JOSM_POINT_AREA_METRES = 200;
+
+function getIdEditUrl(osmType, osmId) {
+  return `https://www.openstreetmap.org/edit?editor=id&${getOsmEditType(osmType)}=${osmId}`;
+}
+
+// Downloads the bounding box into JOSM, zooms to it and selects the feature
+function getJosmLoadUrl(osmType, osmId, bounds) {
+  const params = new URLSearchParams({
+    left: bounds.getWest(),
+    right: bounds.getEast(),
+    top: bounds.getNorth(),
+    bottom: bounds.getSouth(),
+    select: `${getOsmEditType(osmType)}${osmId}`,
+  });
+  return `${JOSM_REMOTE_CONTROL_URL}/load_and_zoom?${params}`;
+}
+
+function getEditBounds(feature, latLng) {
+  if (feature?.geometry && feature.geometry.type !== "Point") {
+    const bounds = L.geoJSON(feature).getBounds();
+    if (bounds.isValid()) return bounds.pad(0.1);
+  }
+  return L.latLng(latLng.lat, latLng.lon).toBounds(JOSM_POINT_AREA_METRES);
+}
+
+// "Edit with iD" and "Edit with JOSM" buttons; `compact` gives the short labels used in the table
+function renderEditButtons({ osmType, osmId, bounds, name, compact = false }) {
+  if (!osmId) return "";
+  const editor = (label, title) => ({
+    text: compact ? label : `Edit with ${label}`,
+    aria: compact ? ` aria-label="${escapeHtml(`Edit ${name || "this place"} with ${label}`)}"` : "",
+    title: title ? ` title="${escapeHtml(title)}"` : "",
+  });
+  const id = editor("iD");
+  const josm = editor("JOSM", "Opens in JOSM, which must be running with Remote Control enabled");
+  return `<div class="d-flex gap-1 ${compact ? "" : "flex-wrap mt-2"}">
+    <a href="${escapeHtml(getIdEditUrl(osmType, osmId))}" target="_blank" rel="noopener" class="btn btn-sm btn-primary"${id.aria}><span aria-hidden="true">✎</span> ${id.text}</a>
+    <button type="button" class="btn btn-sm btn-primary edit-josm" data-josm-url="${escapeHtml(getJosmLoadUrl(osmType, osmId, bounds))}"${josm.aria}${josm.title}><span aria-hidden="true">✎</span> ${josm.text}</button>
+  </div>`;
+}
+
+// JOSM's Remote Control answers on localhost, so this only works with JOSM open on the same machine
+async function openInJosm(button) {
+  button.disabled = true;
+  try {
+    const res = await fetch(button.dataset.josmUrl);
+    if (!res.ok) throw new Error(`JOSM responded with ${res.status}: ${await res.text()}`);
+  } catch (err) {
+    console.error("Failed to send to JOSM", err);
+    alert(
+      "Could not open this in JOSM. Check that JOSM is running and that Remote Control is enabled " +
+        "(Preferences › Remote Control). Some browsers, such as Safari, block this connection."
+    );
+  } finally {
+    button.disabled = false;
+  }
+}
+
 // Store markers for filtering
 let allMarkers = [];
 let filteredMarkers = [];
@@ -358,7 +421,11 @@ function buildContentsLayer(properties, groups) {
     (items || []).forEach((child) => {
       if (typeof child.lat !== "number" || typeof child.lon !== "number") return;
       const value = group.group_by ? child.tags?.[group.group_by] : null;
-      const childEditUrl = `https://www.openstreetmap.org/edit?editor=id&${getOsmEditType(child.osm_type)}=${child.osm_id}`;
+      const editButtons = renderEditButtons({
+        osmType: child.osm_type,
+        osmId: child.osm_id,
+        bounds: getEditBounds(null, child),
+      });
       L.circleMarker([child.lat, child.lon], {
         radius: 5,
         color: "#fff",
@@ -369,7 +436,7 @@ function buildContentsLayer(properties, groups) {
         .bindPopup(
           `<strong>${escapeHtml(group.label)}</strong>${value ? `<br/>${escapeHtml(humanise(value))}` : ""}` +
             `${child.tags?.name ? `<br/>${escapeHtml(child.tags.name)}` : ""}` +
-            `<br/><a href="${childEditUrl}" target="_blank" class="btn btn-sm btn-primary mt-2">Update this</a>`
+            editButtons
         )
         .addTo(layer);
     });
@@ -463,10 +530,13 @@ function loadCategoryData(category) {
         const completeCount = qualityFieldCount - missingCount;
         const qualityText = `${completeCount} of ${qualityFieldCount} fields complete`;
 
-        const osmEditType = getOsmEditType(properties.osm_type);
-        const osmId = properties.osm_id || el.id;
-        const editUrl = `https://www.openstreetmap.org/edit?editor=id&${osmEditType}=${osmId}`;
-        const editButton = osmId ? `<a href="${editUrl}" target="_blank" class="btn btn-sm btn-primary mt-2">Update this</a>` : "";
+        const editTarget = {
+          osmType: properties.osm_type,
+          osmId: properties.osm_id || el.id,
+          bounds: getEditBounds(el, latLng),
+          name,
+        };
+        const editButton = renderEditButtons(editTarget);
         // Area reports list each table field; other reports show the address, website and hours
         const popupContent = isArea
           ? `
@@ -549,12 +619,7 @@ function loadCategoryData(category) {
         <span class="quality-fraction" aria-hidden="true">${completeCount}/${qualityFieldCount}</span>
       </div>
     </td>
-    <td data-label="Edit" class="col-edit">
-      <a href="${editUrl}" target="_blank"
-      style="display:inline-block; padding:4px 8px; background-color:#0d6efd; color:#fff; text-decoration:none; border-radius:4px; font-size:0.875rem; font-weight:500;">
-      Update this
-      </a>
-    </td>
+    <td data-label="Edit" class="col-edit">${renderEditButtons({ ...editTarget, compact: true })}</td>
     `;
         document.getElementById("quality-body").appendChild(row);
       });
@@ -717,6 +782,12 @@ document.addEventListener("click", function (e) {
   if (e.target && e.target.id === "pickPlaceBtn") {
     pickRandomPlace();
   }
+});
+
+// "Edit with JOSM" buttons, in both the table and map popups
+document.addEventListener("click", function (e) {
+  const button = e.target.closest?.(".edit-josm");
+  if (button) openInJosm(button);
 });
 
 // Add event delegation for pan-to-marker links

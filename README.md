@@ -11,7 +11,7 @@ You can see the site at <https://osm.dundee.opendata.scot/>.
 - **Category Filtering**: Switch between different place reports (cafes, supermarkets, etc.)
 - **Smart Place Picker**: Randomly select places with missing data to visit and update
 - **Summary Statistics**: View overall data quality metrics for each category
-- **Direct OSM Editing**: Quick links to edit places directly in OpenStreetMap
+- **Direct OSM Editing**: Quick links to edit places in the iD editor, or to load them in JOSM through its Remote Control
 - **Mobile-Friendly**: Responsive design that works on all devices
 
 ## 🗺️ Data Quality Indicators
@@ -109,7 +109,7 @@ Each report has its own link, using the report's file name as the URL fragment, 
 
 1. **Click "Pick a place to visit and update"**: The button below the map will randomly select a place with missing data
 2. **Review Details**: The selected place will be highlighted and its details shown
-3. **Visit and Update**: Use the "Update this" link to edit the place in OpenStreetMap
+3. **Visit and Update**: Use the "Edit with iD" or "Edit with JOSM" buttons to edit the place in OpenStreetMap. JOSM must be running with Remote Control enabled
 
 ### Filtering Options
 
