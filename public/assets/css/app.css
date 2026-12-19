@@ -597,7 +597,32 @@
     display: block;
     width: 100%;
   }
-  .summary-section thead {
+  /* Keep the per-column completeness meters: the header row becomes a summary card,
+     one "label | meter" line per column, laid out like the stacked body rows */
+  .summary-section thead tr::before {
+    content: "Completeness by field";
+    display: block;
+    padding: 0.25rem 0.75rem 0.5rem;
+    font-weight: 700;
+  }
+  .summary-section thead th {
+    display: grid;
+    grid-template-columns: 48% 1fr;
+    align-items: center;
+    column-gap: 2%;
+    padding: 0.375rem 0.75rem;
+    border: none;
+    border-bottom: 1px solid #f1f1f1;
+    font-weight: 600;
+    color: #495057;
+  }
+  /* Last field column (Quality and Edit follow it, hidden) */
+  .summary-section thead th:nth-last-child(3) {
+    border-bottom: none;
+  }
+  /* Quality and Edit have no meter and only label the body cells, which carry their own labels */
+  .summary-section thead th.col-quality,
+  .summary-section thead th.col-edit {
     display: none;
   }
   .summary-section tr {
@@ -669,6 +694,9 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  /* Fill the cell even when it is itself a flex container (stacked mobile layout),
+     otherwise the empty bar shrinks to nothing */
+  width: 100%;
 }
 
 .quality-row .quality-bar {

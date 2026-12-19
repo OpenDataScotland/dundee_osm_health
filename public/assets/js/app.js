@@ -602,7 +602,7 @@ function loadCategoryData(category) {
           let value = present || field.contents || field.boundary ? escapeHtml(text) : quality ? "⚠ Missing" : "–";
           if (columnIndex === 0) {
             const label = present ? escapeHtml(text) : quality ? "⚠ Missing" : escapeHtml(name);
-            value = `<a href="#" class="btn btn-link p-0 m-0 fw-semibold pan-to-marker" data-marker-idx="${markerIndex}">${label}</a>`;
+            value = `<a href="#" class="btn btn-link p-0 m-0 fw-semibold text-start pan-to-marker" data-marker-idx="${markerIndex}">${label}</a>`;
           }
           // One wrapper, so the count stays above the list in the stacked mobile layout
           if (detail.length) value = `<div>${value}${renderDetailList(detail, "table-detail")}</div>`;
