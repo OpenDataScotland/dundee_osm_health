@@ -6,7 +6,7 @@
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "dundee-osm-health",
 	"main": "src/index.js",
-	"compatibility_date": "2026-11-29",
+	"compatibility_date": "2026-12-16",
 	"observability": {
 		"enabled": true
 	},
