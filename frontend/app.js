@@ -1,3 +1,9 @@
+import L from "leaflet";
+// Stylesheets are emitted as public/build/app.css, in this order so the app's own styles override the libraries'
+import "bootstrap/dist/css/bootstrap.css";
+import "leaflet/dist/leaflet.css";
+import "./app.css";
+
 // Report definitions, populated from /api/reports on load
 const reportTableFields = {};
 const reportsById = {};

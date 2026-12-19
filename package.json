@@ -4,9 +4,10 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "node scripts/build-reports.mjs",
-		"predev": "npm run build",
-		"dev": "wrangler dev",
+		"build:reports": "node scripts/build-reports.mjs",
+		"build:frontend": "node scripts/build-frontend.mjs",
+		"build": "npm run build:reports && npm run build:frontend",
+		"dev": "BUNDLE_MODE=development wrangler dev",
 		"start": "npm run dev",
 		"pretest": "npm run build",
 		"test": "vitest",
@@ -14,8 +15,13 @@
 	},
 	"devDependencies": {
 		"@cloudflare/vitest-plugin": "^1.10.2",
+		"esbuild": "^0.28.2",
 		"vitest": "^5.1.2",
 		"wrangler": "^4.170.0",
 		"yaml": "^2.9.1"
+	},
+	"dependencies": {
+		"bootstrap": "^5.3.9",
+		"leaflet": "^1.9.4"
 	}
 }

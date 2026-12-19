@@ -10,10 +10,11 @@
 	"observability": {
 		"enabled": true
 	},
-	// Compile config/site.yaml and reports/*.yaml into src/reports.generated.json before every dev/deploy build
+	// Before every dev/deploy build: compile config/site.yaml and reports/*.yaml into src/reports.generated.json,
+	// and bundle frontend/ into public/build/ (minified unless BUNDLE_MODE=development, which `npm run dev` sets)
 	"build": {
-		"command": "node scripts/build-reports.mjs",
-		"watch_dir": ["config", "reports"]
+		"command": "npm run build",
+		"watch_dir": ["config", "reports", "frontend"]
 	},
 	"assets": {
 		"directory": "./public",

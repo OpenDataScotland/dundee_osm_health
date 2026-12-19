@@ -44,7 +44,9 @@ npm install
 npm run dev
 ```
 
-The site and API are both served on `http://localhost:8787`. Changes to files in `reports/` trigger a rebuild automatically.
+The site and API are both served on `http://localhost:8787`. Changes to files in `config/`, `reports/` and `frontend/` trigger a rebuild automatically; refresh the browser to see frontend changes.
+
+The frontend is bundled with [esbuild](https://esbuild.github.io/) by `scripts/build-frontend.mjs`. `npm run dev` sets `BUNDLE_MODE=development` for an unminified bundle; every other build, including deploys, is minified. Both include source maps.
 
 ### Running the tests
 
@@ -58,12 +60,14 @@ npm test
 
 | Path | Purpose |
 | --- | --- |
-| `public/` | Static frontend (HTML, CSS, JS) served by Workers static assets |
+| `frontend/` | Frontend source: `app.js`, `app.css` and images. Bootstrap and Leaflet come from npm and are bundled in |
+| `public/` | Static files served by Workers static assets, including `index.html` and the generated bundle in `public/build/` |
 | `src/index.js` | Worker handling `/api/*` |
 | `reports/*.yaml` | One file per report |
 | `scripts/lib/area-query.mjs` | Builds the SQL for area reports (see [Area reports](#area-reports)) |
 | `reports/_defaults.yaml` | Default table fields for reports that do not set their own |
 | `config/site.yaml` | Site settings, such as the map's starting view and the area it is restricted to |
+| `scripts/build-frontend.mjs` | Bundles `frontend/` into `public/build/` |
 | `scripts/build-reports.mjs` | Compiles `config/site.yaml` and `reports/*.yaml` into `src/reports.generated.json`, which is bundled into the Worker |
 
 ### Frontend
@@ -216,7 +220,7 @@ map:
 
 Users cannot pan outside the padded bounds or zoom out further than the minimum zoom. The default bounds are those of the Dundee City council area (OSM relation 1921173).
 
-Tile layers and marker icons are set in `public/assets/js/app.js`.
+Tile layers and marker icons are set in `frontend/app.js`.
 
 ## Data Sources
 
