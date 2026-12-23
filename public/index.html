@@ -53,7 +53,11 @@
 
     <!-- Summary Table Section -->
     <div class="summary-section">
-      <h2 class="summary-title">Summary Table</h2>
+      <div class="summary-heading">
+        <h2 class="summary-title">Summary Table</h2>
+        <span id="tableFilterStatus" class="table-filter-status" role="status"></span>
+        <button type="button" id="clearTableFilters" class="btn btn-sm btn-outline-secondary d-none">Clear filters</button>
+      </div>
       <div class="table-responsive">
         <table class="table table-hover align-middle">
           <thead class="table-light">
@@ -63,6 +67,7 @@
           </thead>
           <tbody id="quality-body"></tbody>
         </table>
+        <p id="tableNoMatches" class="text-center text-muted d-none">No rows match every selected filter</p>
       </div>
     </div>
   </div>
