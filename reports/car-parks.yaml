@@ -26,7 +26,9 @@ query: |
 table_fields:
     - display_name: "Name"
       tag: "name"
+    - display_name: "Operator"
+      tag: "operator"
     - display_name: "Type"
       tag: "parking"
     - display_name: "Hours"
-      tag: "opening_hours"
+      tag: "opening_hours"    
