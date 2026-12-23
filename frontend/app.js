@@ -4,6 +4,7 @@ import "bootstrap/dist/css/bootstrap.css";
 import "leaflet/dist/leaflet.css";
 import "./app.css";
 import { getFixmes } from "./lib/fixme.js";
+import { getSafeWebUrl } from "./lib/url.js";
 
 // Report definitions, populated from /api/reports on load
 const reportTableFields = {};
@@ -556,7 +557,7 @@ function loadCategoryData(category) {
         const housename = tags["addr:housename"] || "";
         const postcode = tags["addr:postcode"] || "";
         const hours = tags.opening_hours || null;
-        const website = tags.website;
+        const website = getSafeWebUrl(tags.website);
 
         // Format the house/unit part for display
         let houseDisplay = "";
@@ -615,11 +616,11 @@ function loadCategoryData(category) {
   ${editButton}
   `
           : `
-  <strong>${name}</strong><br/>
-  ${houseDisplay} ${streetOrPlace}<br/>
-  ${postcode}<br/>
-  ${website ? `<a href="${website}" target="_blank">Website</a><br/>` : ""}
-  ${hours ? `Opening hours: ${hours}<br/>` : ""}
+  <strong>${escapeHtml(name)}</strong><br/>
+  ${escapeHtml(houseDisplay)} ${escapeHtml(streetOrPlace)}<br/>
+  ${escapeHtml(postcode)}<br/>
+  ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener">Website</a><br/>` : ""}
+  ${hours ? `Opening hours: ${escapeHtml(hours)}<br/>` : ""}
   ${popupFixmes}
   ${editButton}
   `;
