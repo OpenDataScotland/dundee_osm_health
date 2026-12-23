@@ -373,7 +373,11 @@ function setFilterCount(columnId, count) {
   button.querySelector(".column-filter-count").textContent = count;
 }
 
-// Shows the rows matching every active column filter, and how many that is
+function matchesTableFilters(item) {
+  return [...activeTableFilters].every((id) => item.filterIds.has(id));
+}
+
+// Shows the rows and map features matching every active column filter, and how many that is
 function applyTableFilters() {
   document.querySelectorAll(".column-filter").forEach((button) => {
     button.setAttribute("aria-pressed", String(activeTableFilters.has(button.dataset.filterId)));
@@ -381,9 +385,10 @@ function applyTableFilters() {
 
   let shown = 0;
   allMarkers.forEach((item) => {
-    const visible = [...activeTableFilters].every((id) => item.filterIds.has(id));
+    const visible = matchesTableFilters(item);
     // Not the `hidden` attribute: the stacked mobile layout sets `display` on rows, which overrides it
     item.row.classList.toggle("d-none", !visible);
+    updateItemLayers(item);
     if (visible) shown++;
   });
 
@@ -395,11 +400,15 @@ function applyTableFilters() {
 
 // Function to pick a random place with low quality data
 function pickRandomPlace() {
-  // Get markers with missing data (red or orange)
-  const lowQualityMarkers = allMarkers.filter((item) => item.missingCount > 0);
+  // Get markers with missing data, leaving out any hidden by the table filters
+  const lowQualityMarkers = allMarkers.filter((item) => item.missingCount > 0 && matchesTableFilters(item));
 
   if (lowQualityMarkers.length === 0) {
-    alert("No places with missing data found in this category!");
+    alert(
+      activeTableFilters.size > 0
+        ? "No places with missing data match the table filters!"
+        : "No places with missing data found in this category!"
+    );
     return;
   }
 
@@ -449,10 +458,10 @@ function setQualityClass(el, percent) {
 }
 
 // Shows or hides everything drawn for one place (marker, area outline, contents dots), following
-// the "Hide incomplete" filter and the zoom level at which contents appear
+// the table filters, the "Hide incomplete" filter and the zoom level at which contents appear
 function updateItemLayers(item) {
   const hideIncomplete = document.getElementById("hideIncomplete")?.checked;
-  const visible = !hideIncomplete || item.missingCount === 0;
+  const visible = matchesTableFilters(item) && (!hideIncomplete || item.missingCount === 0);
   const layers = [
     [item.marker, visible],
     [item.outline, visible],
