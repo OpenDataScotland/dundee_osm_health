@@ -7,3 +7,8 @@ default_table_fields:
     tag: "addr:*"
   - display_name: "Hours"
     tag: "opening_hours"
+  # Shown in the popup only
+  - display_name: "Website"
+    tag: "website"
+    quality: false
+    table: false

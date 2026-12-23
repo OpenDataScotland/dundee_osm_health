@@ -327,6 +327,23 @@ function renderPopupFixmes(fixmes) {
     .join("")}</div>`;
 }
 
+// One table field in a map popup. Missing values are flagged as they are in the table.
+function renderPopupField(field, state, { tags, partialAddress, report }) {
+  const isCoverage = (report?.boundary || []).some((g) => g.id === field.boundary && g.measure === "coverage");
+  const website = field.tag === "website" ? getSafeWebUrl(tags.website) : null;
+  let value;
+  if (website) {
+    value = `<a href="${escapeHtml(website)}" class="text-break" target="_blank" rel="noopener">${escapeHtml(state.text)}</a>`;
+  } else if (state.present || field.contents || field.boundary) {
+    value = `${escapeHtml(state.text)}${isCoverage && state.text !== "n/a" ? " of outline (estimated)" : ""}`;
+  } else if (field.tag === "addr:*" && partialAddress) {
+    value = `${escapeHtml(partialAddress)} (${isQualityField(field) ? "⚠ " : ""}incomplete)`;
+  } else {
+    value = isQualityField(field) ? "⚠ Missing" : "–";
+  }
+  return `${escapeHtml(field.display_name)}: ${value}${state.detail.length ? renderDetailList(state.detail, "popup-detail") : "<br/>"}`;
+}
+
 function getTableFields(category) {
   return reportTableFields[category] || [];
 }
@@ -565,8 +582,6 @@ function loadCategoryData(category) {
         const unit = tags["addr:unit"] || "";
         const housename = tags["addr:housename"] || "";
         const postcode = tags["addr:postcode"] || "";
-        const hours = tags.opening_hours || null;
-        const website = getSafeWebUrl(tags.website);
 
         // Format the house/unit part for display
         let houseDisplay = "";
@@ -580,6 +595,8 @@ function loadCategoryData(category) {
 
         const streetOrPlace = tags["addr:street"] || tags["addr:place"] || "";
         const addressValue = `${houseDisplay} ${streetOrPlace}, ${postcode}`.trim();
+        // Whatever parts of the address there are, for places without a complete one
+        const partialAddress = [`${houseDisplay} ${streetOrPlace}`.trim(), postcode].filter(Boolean).join(", ");
 
         const fieldStates = tableFields.map((field, fieldIndex) => {
           const state = getFieldState(field, { tags, properties, addressValue, report });
@@ -608,28 +625,13 @@ function loadCategoryData(category) {
           name,
         };
         const editButton = renderEditButtons(editTarget);
-        // Area reports list each table field; other reports show the address, website and hours
-        const popupContent = isArea
-          ? `
+        const popupContent = `
   <strong>${escapeHtml(name)}</strong><br/>
   ${tableFields
     .map((field, fieldIndex) => ({ field, state: fieldStates[fieldIndex] }))
-    .filter(({ field }) => field.tag !== "name")
-    .map(({ field, state }) => {
-      const isCoverage = (report.boundary || []).some((g) => g.id === field.boundary && g.measure === "coverage");
-      const text = state.present || field.contents || field.boundary ? state.text : "–";
-      return `${escapeHtml(field.display_name)}: ${escapeHtml(text)}${isCoverage && state.text !== "n/a" ? " of outline (estimated)" : ""}${state.detail.length ? renderDetailList(state.detail, "popup-detail") : "<br/>"}`;
-    })
+    .filter(({ field }) => field.tag !== "name") // Already the heading
+    .map(({ field, state }) => renderPopupField(field, state, { tags, partialAddress, report }))
     .join("")}
-  ${popupFixmes}
-  ${editButton}
-  `
-          : `
-  <strong>${escapeHtml(name)}</strong><br/>
-  ${escapeHtml(houseDisplay)} ${escapeHtml(streetOrPlace)}<br/>
-  ${escapeHtml(postcode)}<br/>
-  ${website ? `<a href="${escapeHtml(website)}" target="_blank" rel="noopener">Website</a><br/>` : ""}
-  ${hours ? `Opening hours: ${escapeHtml(hours)}<br/>` : ""}
   ${popupFixmes}
   ${editButton}
   `;

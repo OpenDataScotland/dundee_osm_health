@@ -31,4 +31,13 @@ table_fields:
     - display_name: "Type"
       tag: "parking"
     - display_name: "Hours"
-      tag: "opening_hours"    
+      tag: "opening_hours"
+    # Shown in the popup only
+    - display_name: "Address"
+      tag: "addr:*"
+      quality: false
+      table: false
+    - display_name: "Website"
+      tag: "website"
+      quality: false
+      table: false

@@ -30,3 +30,8 @@ table_fields:
       tag: "addr:*"
     - display_name: "Website"
       tag: "website"
+    # Shown in the popup only
+    - display_name: "Hours"
+      tag: "opening_hours"
+      quality: false
+      table: false

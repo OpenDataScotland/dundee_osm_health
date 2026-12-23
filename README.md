@@ -99,7 +99,9 @@ The application evaluates three key data fields by default:
 2. **Address**: Complete address (street or place, and postcode)
 3. **Opening Hours**: Business operating hours
 
-Reports can override these with their own `table_fields`.
+The website is also shown in the map popups, but does not count towards completeness.
+
+Reports can override these with their own `table_fields`, which set both the table columns and the contents of the map popups.
 
 ## Usage
 
@@ -154,7 +156,7 @@ query: | # A Postpass (PostGIS SQL) query
       cafes.tags @> '{"amenity": "cafe"}'::jsonb
       AND cafes.geom && dundee.geom
       AND ST_Intersects(cafes.geom, dundee.geom)
-# Optional: override the default table columns in reports/_defaults.yaml
+# Optional: override the default table columns and popup fields in reports/_defaults.yaml
 table_fields:
   - display_name: "Name"
     tag: "name"
@@ -166,6 +168,8 @@ Table fields can also set:
 
 - `quality: false`: shown, but not counted towards a place's completeness (marker colour, "Pick a place" and the "Missing" list).
 - `table: false`: shown in the map popup only, not as a table column.
+
+Every field appears in the map popup, in the order listed, with the name as the heading. Missing fields are flagged there as they are in the table.
 
 ### Area reports
 
