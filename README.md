@@ -10,6 +10,8 @@ You can see the site at <https://osm.dundee.opendata.scot/>.
 - **Quality Assessment**: Evaluate completeness of name, address, and opening hours data
 - **Category Filtering**: Switch between different place reports (cafes, supermarkets, etc.)
 - **Smart Place Picker**: Randomly select places with missing data to visit and update
+- **Fixme Notes**: Shows the message from `fixme` tags (including subkeys such as `fixme:addr1`) in the table and map popups
+- **Table Filters**: Filter the table by missing data in any column, or to places with a fixme; filters combine
 - **Summary Statistics**: View overall data quality metrics for each category
 - **Direct OSM Editing**: Quick links to edit places in the iD editor, or to load them in JOSM through its Remote Control
 - **Mobile-Friendly**: Responsive design that works on all devices

@@ -3,6 +3,7 @@ import L from "leaflet";
 import "bootstrap/dist/css/bootstrap.css";
 import "leaflet/dist/leaflet.css";
 import "./app.css";
+import { getFixmes } from "./lib/fixme.js";
 
 // Report definitions, populated from /api/reports on load
 const reportTableFields = {};
@@ -216,6 +217,11 @@ let filteredMarkers = [];
 let currentCategory = null; // Set to the first report once reports have loaded
 let currentPickedItem = null; // Track the currently picked place
 
+// Table filters: the ids of the columns filtered to rows with missing data (or, for the Fixme column,
+// rows with a fixme). A row must match every active filter.
+const FIXME_COLUMN_ID = "fixme-notes";
+const activeTableFilters = new Set();
+
 // Area reports: features inside each area (and points on its outline) are drawn as small dots
 // from this zoom level, so the citywide view is not cluttered
 const CONTENTS_MIN_ZOOM = 16;
@@ -312,6 +318,14 @@ function getStarCount(missingCount, fieldCount) {
   return (fieldCount - missingCount) / fieldCount >= 0.5 ? 2 : 1;
 }
 
+// The fixme notes in a map popup
+function renderPopupFixmes(fixmes) {
+  if (!fixmes.length) return "";
+  return `<div class="popup-fixme"><strong><span aria-hidden="true">🔧</span> Fixme</strong>${fixmes
+    .map((message) => `<div>${escapeHtml(message)}</div>`)
+    .join("")}</div>`;
+}
+
 function getTableFields(category) {
   return reportTableFields[category] || [];
 }
@@ -333,14 +347,49 @@ function getTableFieldValue(field, tags, addressValue) {
   return tags[field.tag] || "";
 }
 
+// The toggle under a column heading; its count is filled in once the data has loaded
+function renderFilterButton(columnId, label, title) {
+  return `<button type="button" class="column-filter" data-filter-id="${columnId}" aria-pressed="false" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}" disabled>${label} <span class="column-filter-count"></span></button>`;
+}
+
 function renderTableHeaders(fields) {
   const header = document.getElementById("quality-fields-header");
   header.innerHTML = fields
     .map((field) => {
       const id = getFieldId(field);
-      return `<th data-field-id="${id}">${escapeHtml(field.display_name)}<div class="quality-bar"><div id="${id}-bar" class="quality-fill"><span id="${id}-quality-count" class="quality-count"></span></div></div></th>`;
+      return `<th data-field-id="${id}">${escapeHtml(field.display_name)}<div class="quality-bar"><div id="${id}-bar" class="quality-fill"><span id="${id}-quality-count" class="quality-count"></span></div></div>${renderFilterButton(id, "Missing", `Only show rows with missing data: ${field.display_name}`)}</th>`;
     })
-    .join("") + '<th class="col-quality">Quality</th><th class="col-edit">Edit</th>';
+    .join("") +
+    `<th class="col-fixme" data-field-id="${FIXME_COLUMN_ID}">Fixme${renderFilterButton(FIXME_COLUMN_ID, "Has fixme", "Only show rows with a fixme")}</th>` +
+    '<th class="col-quality">Quality</th><th class="col-edit">Edit</th>';
+}
+
+// Sets the count on a column's filter button. Columns with nothing to filter to stay disabled.
+function setFilterCount(columnId, count) {
+  const button = document.querySelector(`.column-filter[data-filter-id="${columnId}"]`);
+  button.disabled = count === 0;
+  button.setAttribute("aria-label", `${button.title} (${count})`);
+  button.querySelector(".column-filter-count").textContent = count;
+}
+
+// Shows the rows matching every active column filter, and how many that is
+function applyTableFilters() {
+  document.querySelectorAll(".column-filter").forEach((button) => {
+    button.setAttribute("aria-pressed", String(activeTableFilters.has(button.dataset.filterId)));
+  });
+
+  let shown = 0;
+  allMarkers.forEach((item) => {
+    const visible = [...activeTableFilters].every((id) => item.filterIds.has(id));
+    // Not the `hidden` attribute: the stacked mobile layout sets `display` on rows, which overrides it
+    item.row.classList.toggle("d-none", !visible);
+    if (visible) shown++;
+  });
+
+  const filtering = activeTableFilters.size > 0;
+  document.getElementById("tableFilterStatus").textContent = filtering ? `Showing ${shown} of ${allMarkers.length}` : "";
+  document.getElementById("clearTableFilters").classList.toggle("d-none", !filtering);
+  document.getElementById("tableNoMatches").classList.toggle("d-none", !filtering || shown > 0);
 }
 
 // Function to pick a random place with low quality data
@@ -442,6 +491,7 @@ function buildContentsLayer(properties, groups) {
         .bindPopup(
           `<strong>${escapeHtml(group.label)}</strong>${value ? `<br/>${escapeHtml(humanise(value))}` : ""}` +
             `${child.tags?.name ? `<br/>${escapeHtml(child.tags.name)}` : ""}` +
+            renderPopupFixmes(getFixmes(child.tags)) +
             editButtons
         )
         .addTo(layer);
@@ -467,12 +517,14 @@ function loadCategoryData(category) {
   allMarkers = [];
   filteredMarkers = [];
   currentPickedItem = null; // Reset picked place
+  activeTableFilters.clear();
+  applyTableFilters();
   document.getElementById("quality-body").innerHTML = "";
   document.getElementById("pickPlaceInfo").style.display = "none"; // Hide picked place info
 
   // Show loading state
   const loadingDiv = document.createElement("div");
-  loadingDiv.innerHTML = `<tr><td colspan="${tableColumns.length + 2}" class="text-center">Loading...</td></tr>`;
+  loadingDiv.innerHTML = `<tr><td colspan="${tableColumns.length + 3}" class="text-center">Loading...</td></tr>`;
   document.getElementById("quality-body").appendChild(loadingDiv);
 
   fetch(`/api/reports/${encodeURIComponent(category)}/data`)
@@ -536,6 +588,9 @@ function loadCategoryData(category) {
         const completeCount = qualityFieldCount - missingCount;
         const qualityText = `${completeCount} of ${qualityFieldCount} fields complete`;
 
+        const fixmes = getFixmes(tags);
+        const popupFixmes = renderPopupFixmes(fixmes);
+
         const editTarget = {
           osmType: properties.osm_type,
           osmId: properties.osm_id || el.id,
@@ -556,6 +611,7 @@ function loadCategoryData(category) {
       return `${escapeHtml(field.display_name)}: ${escapeHtml(text)}${isCoverage && state.text !== "n/a" ? " of outline (estimated)" : ""}${state.detail.length ? renderDetailList(state.detail, "popup-detail") : "<br/>"}`;
     })
     .join("")}
+  ${popupFixmes}
   ${editButton}
   `
           : `
@@ -564,6 +620,7 @@ function loadCategoryData(category) {
   ${postcode}<br/>
   ${website ? `<a href="${website}" target="_blank">Website</a><br/>` : ""}
   ${hours ? `Opening hours: ${hours}<br/>` : ""}
+  ${popupFixmes}
   ${editButton}
   `;
 
@@ -583,6 +640,13 @@ function loadCategoryData(category) {
           contentsLayer = buildContentsLayer(properties, mapGroups);
         }
 
+        // The column filters this row matches
+        const filterIds = new Set(
+          tableFields.filter((field, fieldIndex) => isTableColumn(field) && !fieldStates[fieldIndex].present).map(getFieldId)
+        );
+        if (fixmes.length) filterIds.add(FIXME_COLUMN_ID);
+        const row = document.createElement("tr");
+
         const markerIndex = allMarkers.length;
         allMarkers.push({
           marker: marker,
@@ -594,10 +658,11 @@ function loadCategoryData(category) {
           address: isArea ? "" : `${houseDisplay} ${streetOrPlace} ${postcode}`.trim() || "Address not available",
           missingFields: missingFields,
           missingCount: missingCount,
+          row: row,
+          filterIds: filterIds,
         });
 
         // Add to quality table
-        const row = document.createElement("tr");
         const fieldCells = tableFields
           .map((field, fieldIndex) => ({ field, state: fieldStates[fieldIndex] }))
           .filter(({ field }) => isTableColumn(field))
@@ -616,6 +681,7 @@ function loadCategoryData(category) {
           return `<td data-label="${escapeHtml(field.display_name)}" class="${cellClass}">${value}</td>`;
         }).join("");
         row.innerHTML = `${fieldCells}
+    <td data-label="Fixme" class="col-fixme${fixmes.length ? "" : " text-muted"}">${fixmes.length ? `<div>${fixmes.map((message) => `<div class="table-fixme">${escapeHtml(message)}</div>`).join("")}</div>` : "–"}</td>
     <td data-label="Quality" class="col-quality">
       <div class="quality-row">
         <div class="quality-bar" role="img" aria-label="${qualityText}">
@@ -649,11 +715,13 @@ function loadCategoryData(category) {
         bar.style.width = `${percent}%`;
         setQualityClass(bar, percent);
         document.getElementById(`${id}-quality-count`).textContent = `${fieldStats[fieldIndex].present}/${total}`;
+        setFilterCount(id, fieldStats[fieldIndex].missing);
       });
+      setFilterCount(FIXME_COLUMN_ID, allMarkers.filter((item) => item.filterIds.has(FIXME_COLUMN_ID)).length);
     })
     .catch((err) => {
       console.error("Failed to load or process data", err);
-      document.getElementById("quality-body").innerHTML = `<tr><td colspan="${tableColumns.length + 2}" class="text-center text-danger">Failed to load data</td></tr>`;
+      document.getElementById("quality-body").innerHTML = `<tr><td colspan="${tableColumns.length + 3}" class="text-center text-danger">Failed to load data</td></tr>`;
     });
 }
 
@@ -794,6 +862,20 @@ document.addEventListener("click", function (e) {
 document.addEventListener("click", function (e) {
   const button = e.target.closest?.(".edit-josm");
   if (button) openInJosm(button);
+});
+
+// Column filters: use event delegation since the headers are rendered per report
+document.getElementById("quality-fields-header").addEventListener("click", function (e) {
+  const button = e.target.closest(".column-filter");
+  if (!button) return;
+  const id = button.dataset.filterId;
+  if (!activeTableFilters.delete(id)) activeTableFilters.add(id);
+  applyTableFilters();
+});
+
+document.getElementById("clearTableFilters").addEventListener("click", () => {
+  activeTableFilters.clear();
+  applyTableFilters();
 });
 
 // Add event delegation for pan-to-marker links

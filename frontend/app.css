@@ -607,7 +607,7 @@
   }
   .summary-section thead th {
     display: grid;
-    grid-template-columns: 48% 1fr;
+    grid-template-columns: 34% 1fr auto;
     align-items: center;
     column-gap: 2%;
     padding: 0.375rem 0.75rem;
@@ -616,7 +616,13 @@
     font-weight: 600;
     color: #495057;
   }
-  /* Last field column (Quality and Edit follow it, hidden) */
+  .summary-section thead .column-filter {
+    grid-column: 3;
+    min-width: 6.5rem;
+    margin-top: 0;
+    padding: 0.375rem 0.5rem;
+  }
+  /* The Fixme column, the last one shown (Quality and Edit follow it, hidden) */
   .summary-section thead th:nth-last-child(3) {
     border-bottom: none;
   }
@@ -708,4 +714,79 @@
   font-variant-numeric: tabular-nums;
   color: #495057;
   white-space: nowrap;
+}
+
+/* Table filters: a toggle in each column heading, and the row count while any are on */
+.summary-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  min-height: 2rem;
+  margin-bottom: 1rem;
+}
+
+.summary-heading .summary-title {
+  margin-bottom: 0;
+}
+
+.table-filter-status {
+  font-size: 0.875rem;
+  color: #495057;
+}
+
+.column-filter {
+  display: block;
+  margin-top: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border: 1px solid #6c757d;
+  border-radius: 1rem;
+  background: #fff;
+  color: #495057;
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.column-filter:hover:not(:disabled) {
+  background: #e9ecef;
+}
+
+.column-filter[aria-pressed="true"],
+.column-filter[aria-pressed="true"]:hover {
+  background: #0d6efd;
+  border-color: #0d6efd;
+  color: #fff;
+}
+
+.column-filter:disabled {
+  opacity: 0.5;
+}
+
+/* Fixme notes, in the table and in map popups */
+.table-fixme,
+.popup-fixme {
+  padding: 0.25rem 0.5rem;
+  border-left: 3px solid #ffc107;
+  background: #fff8e1;
+  color: #4d3800;
+  overflow-wrap: anywhere;
+}
+
+.table-fixme {
+  font-size: 0.875rem;
+}
+
+.table-fixme + .table-fixme {
+  margin-top: 0.25rem;
+}
+
+.popup-fixme {
+  margin-top: 0.5rem;
+}
+
+@media (min-width: 601px) {
+  .summary-section .col-fixme {
+    max-width: 320px;
+  }
 }
