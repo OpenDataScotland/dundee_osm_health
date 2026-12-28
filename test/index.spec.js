@@ -53,11 +53,11 @@ describe('report API', () => {
 	});
 
 	it('applies default table fields when a report does not define its own', async () => {
-		const cafes = await (await SELF.fetch(`${BASE}/api/reports/cafes`)).json();
-		expect(cafes.table_fields).toEqual(generated.default_table_fields);
+		const petrolStations = await (await SELF.fetch(`${BASE}/api/reports/petrol-stations`)).json();
+		expect(petrolStations.table_fields).toEqual(generated.default_table_fields);
 
-		const hotels = await (await SELF.fetch(`${BASE}/api/reports/hotels`)).json();
-		expect(hotels.table_fields.map((f) => f.tag)).toContain('website');
+		const shops = await (await SELF.fetch(`${BASE}/api/reports/shops`)).json();
+		expect(shops.table_fields.map((f) => f.tag)).toContain('website');
 	});
 
 	it('exposes area report metadata for playgrounds and keeps other reports as points', async () => {
