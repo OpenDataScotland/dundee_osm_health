@@ -1,0 +1,48 @@
+title: "Schools"
+description: "A list of schools in Dundee"
+query: |
+  WITH dundee AS (
+      SELECT geom
+      FROM postpass_polygon
+      WHERE
+          osm_type = 'R'
+          AND tags @> '{
+              "boundary": "administrative",
+              "admin_level": "6",
+              "name": "Dundee City"
+          }'::jsonb
+  )
+  SELECT
+      schools.osm_id,
+      schools.osm_type,
+      schools.tags,
+      schools.geom
+  FROM postpass_pointpolygon AS schools
+  CROSS JOIN dundee
+  WHERE
+      schools.tags @> '{"amenity": "school"}'::jsonb
+      AND schools.geom && dundee.geom
+      AND ST_Intersects(schools.geom, dundee.geom)
+table_fields:
+  - display_name: "Name"
+    tag: "name"
+  - display_name: "Address"
+    tag: "addr:*"
+  - display_name: "Operator"
+    tag: "operator"
+  - display_name: "Type"
+    tag: "school"
+  # Shown in the popup only
+  - display_name: "Website"
+    tag: "website"
+    quality: false
+    table: false
+  - display_name: "Phone"
+    tag: "phone"
+    quality: false
+    table: false
+  # The Scottish Government's identifier for the school
+  - display_name: "SEED code"
+    tag: "ref:seedcode"
+    quality: false
+    table: false
