@@ -23,3 +23,16 @@ query: |
       cafes.tags @> '{"amenity": "cafe"}'::jsonb
       AND cafes.geom && dundee.geom
       AND ST_Intersects(cafes.geom, dundee.geom)
+table_fields:
+  - display_name: "Name"
+    tag: "name"
+  - display_name: "Address"
+    tag: "addr:*"
+  - display_name: "Hours"
+    tag: "opening_hours"
+  - display_name: "Website"
+    tag: "website"
+    quality: false
+    table: false
+  - display_name: "FHRS"
+    tag: "fhrs:id"    

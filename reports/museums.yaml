@@ -23,3 +23,12 @@ query: |
       museums.tags @> '{"tourism": "museum"}'::jsonb
       AND museums.geom && dundee.geom
       AND ST_Intersects(museums.geom, dundee.geom)
+table_fields:
+  - display_name: "Name"
+    tag: "name"
+  - display_name: "Address"
+    tag: "addr:*"
+  - display_name: "Hours"
+    tag: "opening_hours"
+  - display_name: "Website"
+    tag: "website"
