@@ -3,6 +3,7 @@ import L from "leaflet";
 import "bootstrap/dist/css/bootstrap.css";
 import "leaflet/dist/leaflet.css";
 import "./app.css";
+import { getTableFieldValue, hasTableField } from "./lib/field.js";
 import { getFixmes } from "./lib/fixme.js";
 import { getSafeWebUrl } from "./lib/url.js";
 
@@ -351,18 +352,6 @@ function getTableFields(category) {
 function getFieldId(field) {
   const key = field.contents ? `contents-${field.contents}` : field.boundary ? `boundary-${field.boundary}` : field.tag;
   return key.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
-}
-
-function hasTableField(field, tags) {
-  if (field.tag === "addr:*") {
-    return !!((tags["addr:street"] || tags["addr:place"]) && tags["addr:postcode"]);
-  }
-  return !!tags[field.tag];
-}
-
-function getTableFieldValue(field, tags, addressValue) {
-  if (field.tag === "addr:*") return addressValue;
-  return tags[field.tag] || "";
 }
 
 // The toggle under a column heading; its count is filled in once the data has loaded

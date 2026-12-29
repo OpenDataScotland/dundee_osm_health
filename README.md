@@ -95,7 +95,7 @@ npm test
 
 The application evaluates three key data fields by default:
 
-1. **Name**: Presence of a proper business name
+1. **Name**: Presence of a proper business name (or `noname=yes`, for places confirmed to have no name)
 2. **Address**: Complete address (street or place, and postcode)
 3. **Opening Hours**: Business operating hours
 
