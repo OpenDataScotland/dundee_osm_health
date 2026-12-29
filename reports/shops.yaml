@@ -21,5 +21,6 @@ query: |
   CROSS JOIN dundee
   WHERE
       shops.tags ? 'shop'
+      AND shops.tags->>'shop' <> 'vacant'
       AND shops.geom && dundee.geom
       AND ST_Intersects(shops.geom, dundee.geom)
